@@ -1,6 +1,6 @@
 # 中国法律法规语料库
 
-从[国家法律法规数据库](https://flk.npc.gov.cn)（flk.npc.gov.cn）同步的全量中国法律法规文本，覆盖宪法、法律、行政法规、司法解释、地方性法规等的正文与元数据。
+从[国家法律法规数据库](https://flk.npc.gov.cn)（flk.npc.gov.cn）同步的全量中国法律法规文本，覆盖宪法、法律、行政法规、司法解释、地方性法规等的正文与元数据；另从国家发展改革委“发展改革委令”和商务部“规章”栏目同步部门规章。
 
 数据以按类型/省份组织的 Markdown 文档树维护，**每个法规一个文件**：元数据完整保留在文件头的 YAML frontmatter 中，正文在一级标题下原样写入，既适合直接阅读，也方便脚本批量处理。
 
@@ -15,6 +15,15 @@ python3 script/update_status.py     # ③ 刷新存量法规的时效性状态
 python3 script/verify_all.py        # ④ 校验文档树（可选）
 ```
 
+部门规章（发改委 / 商务部）单独同步：
+
+```bash
+python3 script/fetch_new_rules_list.py   # 抓取两站规章索引 → new_rules.json
+python3 script/fetch_new_rules.py        # 抓取新增规章正文 → markdown/部门规章/（支持断点续传）
+```
+
+③④ 同时覆盖 flk 条目与部门规章。
+
 - 仅依赖 Python 标准库（≥ 3.8），无需安装第三方包；
 - ② 可先用 `--dry-run` 查看待抓取量；大批量耗时较长且容易卡死时，用监督模式 `python3 script/supervise_crawl.py` 自动强杀重启；
 - 脚本按自身所在位置定位数据文件，在任意工作目录下执行均可。
@@ -23,22 +32,28 @@ python3 script/verify_all.py        # ④ 校验文档树（可选）
 
 ```
 china-laws/
-├── markdown/              # 主数据：法规文档树，31,871 条
+├── markdown/              # 主数据：法规文档树
 │   ├── 宪法/
 │   ├── 法律/
 │   ├── 行政法规/
+│   ├── 部门规章/          # 发改委委令、商务部规章
 │   ├── 司法解释/
 │   ├── 地方性法规/         # 按省份拆分子目录
 │   │   ├── 北京市/
 │   │   ├── 上海市/
 │   │   └── ...
 │   └── ...
-├── new_list.json          # 远端全量索引快照（流水线维护：判断新增、刷新状态的依据）
+├── new_list.json          # flk 远端全量索引快照（判断新增、刷新状态的依据）
+├── new_rules.json         # 部门规章索引快照（发改委/商务部）
 ├── README.md
 └── script/                # 更新流水线脚本（详细使用说明见 script/README.md）
     ├── md_tree.py          # 公共模块：frontmatter 解析/渲染、id 索引、命名与省份规则
-    ├── fetch_new_list.py   # ① 抓取全量法规列表
+    ├── fetch_new_list.py   # ① 抓取 flk 全量法规列表
     ├── fetch_new_laws.py   # ② 下载新增法规正文，直接写 md 文件
+    ├── fetch_new_rules_list.py  # ①' 抓取发改委/商务部部门规章索引
+    ├── fetch_new_rules.py       # ②' 下载新增部门规章正文
+    ├── rule_source.py      # 部门规章数据源适配（列表/详情/附件）
+    ├── rule_text.py        # HTML/OFD/PDF/DOCX 正文提取
     ├── supervise_crawl.py  # 爬虫监督（可选）
     ├── update_status.py    # ③ 刷新时效性状态
     ├── verify_all.py       # ④ 全量校验
@@ -53,7 +68,7 @@ china-laws/
 
 | 字段 | 说明 |
 | --- | --- |
-| `id` | `urlencode(base64(bbbs 的 ASCII 十六进制串))`，bbbs 为国家法律法规数据库的法规主键 |
+| `id` | flk 条目：`urlencode(base64(bbbs 的 ASCII 十六进制串))`，bbbs 为国家法律法规数据库主键；部门规章条目：`<source>-<详情页 URL token>`（见 [script/README.md](script/README.md)） |
 | `title` | 法规标题（同时用作文件名） |
 | `office` | 发布机关 |
 | `publish` / `effective_date` | 发布 / 施行日期 |
@@ -84,11 +99,11 @@ download_link_pdf: "..."
 （正文……）
 ```
 
-`new_list.json` 为远端索引快照，结构为 `{"total", "fetched", "rows": [...]}`，`rows` 内是新版 API 的原始行（`bbbs` 为法规主键，`zdjgCodeId` 用于地方性法规的省份归属）。
+`new_list.json` 为 flk 远端索引快照，结构为 `{"total", "fetched", "rows": [...]}`，`rows` 内是新版 API 的原始行（`bbbs` 为法规主键，`zdjgCodeId` 用于地方性法规的省份归属）。`new_rules.json` 为部门规章索引快照，结构为 `{"generated", "sources", "total", "items": [...]}`，`items` 每项含 `id/source/title_raw/url/date[/sub]`。
 
 ## 数据概况
 
-`markdown/` 截至 2026-11-25 共 31,871 条，按类型分布：
+flk 文档树截至 2026-11-25 共 31,871 条；部门规章 364 条（2026-12-02，发改委委令 214 + 商务部规章 150）。按类型分布：
 
 | 类型 | 条数 |
 | --- | --- |
@@ -99,6 +114,7 @@ download_link_pdf: "..."
 | 法律 | 497 |
 | 有关法律问题和重大问题的决定 | 188 |
 | 法规性决定 | 166 |
+| 部门规章（发改委 214 + 商务部 150） | 364 |
 | 法律解释 | 27 |
 | 宪法 | 7 |
 | 监察法规 | 3 |
@@ -122,7 +138,7 @@ download_link_pdf: "..."
 
 ## 说明
 
-- 数据来源为国家法律法规数据库公开页面，仅供学习研究使用，请勿用于商业用途；正式引用以官方发布为准。
+- 数据来源为国家法律法规数据库、国家发展改革委、商务部公开页面，仅供学习研究使用，请勿用于商业用途；正式引用以官方发布为准。
 
 ## 许可
 

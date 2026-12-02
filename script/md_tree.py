@@ -21,6 +21,7 @@ from urllib.parse import unquote
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # 仓库根目录 = script/ 的上一级
 MD_ROOT = os.path.join(ROOT, "markdown")
 NEW_LIST = os.path.join(ROOT, "new_list.json")
+NEW_RULES = os.path.join(ROOT, "new_rules.json")
 
 META_FIELDS = [
     "id", "title", "office", "publish", "effective_date",
@@ -29,6 +30,9 @@ META_FIELDS = [
 ]
 
 STATUS_MAP = {1: "已废止", -1: "已废止", 2: "已修改", 3: "有效", 4: "尚未生效", None: ""}
+RULE_TYPE = "部门规章"
+RULE_ID_RE = re.compile(r"^(?:ndrc|mofcom)-[A-Za-z0-9_]+$")
+
 TYPE_MAP = {
     "地方法规": "地方性法规",
     "修正案": "法律",
@@ -317,6 +321,8 @@ def scan_ids(md_root: str = MD_ROOT) -> dict:
                         chunk = f.read()
                 fm, _ = parse(chunk.decode("utf-8", errors="ignore"))
                 if not fm or not fm.get("id"):
+                    continue
+                if fm.get("type") == RULE_TYPE:  # 部门规章 id 不属于 flk 的 bbbs 体系
                     continue
                 bbbs = bbbs_of_id(fm["id"])
                 if bbbs:

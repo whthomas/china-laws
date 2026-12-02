@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""用 new_list.json 刷新文档树中存量法规的时效性状态（frontmatter 的 status 字段）。
+"""用索引快照刷新文档树的时效性状态（frontmatter 的 status 字段）。
 
-原地更新 markdown 文件：重写时以“重新渲染 + 正文原样回写”方式进行，
-除 status 行外与原文件逐字节一致（verify_all.py 的回环校验可证实这一点）。
-同时报告新库有而本地缺失的条数。
+- flk 条目：用 new_list.json 的 sxx 刷新；
+- 部门规章条目：用 new_rules.json 的 status 刷新（商务部规章栏目为现行有效，
+  发改委委令栏目不提供时效性，status 留空）。
+原地更新 markdown 文件：除 status 行外与原文件逐字节一致。
 """
 import json
 import os
@@ -12,9 +13,18 @@ import sys
 import md_tree
 
 
+def load_rules():
+    if not os.path.exists(md_tree.NEW_RULES):
+        return {}
+    data = json.load(open(md_tree.NEW_RULES, encoding="utf-8"))
+    return {item["id"]: item for item in data.get("items") or [] if item.get("id")}
+
+
 def main():
     rows = {r["bbbs"]: r for r in json.load(open(md_tree.NEW_LIST, encoding="utf-8"))["rows"]}
+    rules = load_rules()
     scanned = updated = nomatch = badid = parsefail = 0
+    rule_scanned = rule_updated = rule_unlisted = 0
     seen = set()
     changes = []
     for dirpath, _, filenames in os.walk(md_tree.MD_ROOT):
@@ -28,6 +38,19 @@ def main():
             if fm is None:
                 parsefail += 1
                 print("frontmatter 无法解析:", path, file=sys.stderr)
+                continue
+            if fm.get("type") == md_tree.RULE_TYPE:
+                rule_scanned += 1
+                item = rules.get(fm.get("id"))
+                if not item:
+                    rule_unlisted += 1
+                    continue
+                new_status = item.get("status")
+                if new_status and new_status != fm.get("status"):
+                    changes.append((path, fm.get("status"), new_status))
+                    fm["status"] = new_status
+                    md_tree.write_atomic(path, md_tree.render(fm, body))
+                    rule_updated += 1
                 continue
             scanned += 1
             bbbs = md_tree.bbbs_of_id(fm.get("id") or "")
@@ -50,6 +73,9 @@ def main():
     missing = [r for b, r in rows.items() if b not in seen]
     print(f"扫描 {scanned} 个文件 | status 更新 {updated} | 新库无对应 {nomatch} "
           f"| id 无法解码 {badid} | 解析失败 {parsefail}")
+    if rule_scanned:
+        print(f"部门规章扫描 {rule_scanned} 个 | status 更新 {rule_updated} "
+              f"| 索引无对应 {rule_unlisted}")
     for p, old, new in changes[:20]:
         print(f"  {old or '空'} -> {new}  {os.path.relpath(p, md_tree.MD_ROOT)}")
     if len(changes) > 20:

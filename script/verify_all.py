@@ -3,9 +3,8 @@
 
 1. 树自洽：每个文件 frontmatter 完整可解析、字段齐全、id 唯一且可解码回 bbbs、
    重新渲染与原文逐字节一致（防格式漂移）、正文非空；
-2. 与 new_list.json 交叉核对：status 与远端索引一致（不一致判失败，update_status.py 可修复）；
-   title 不一致仅告警——上游标题本身存在漂移（如给失效决定追加“（失效）”后缀、
-   修订笔误等），本地标题以实际文档为准，不自动同步；
+2. flk 条目与 new_list.json 交叉核对：status 一致（不一致判失败），title 漂移告警；
+3. 部门规章条目校验 id 前缀，并与 new_rules.json 的 status 交叉核对；
    新库有而树中缺失的条目计数（告警不判失败——抓取失败/未抓取属正常状态）。
 """
 import json
@@ -15,10 +14,18 @@ import sys
 import md_tree
 
 
+def load_rules():
+    if not os.path.exists(md_tree.NEW_RULES):
+        return {}
+    data = json.load(open(md_tree.NEW_RULES, encoding="utf-8"))
+    return {item["id"]: item for item in data.get("items") or [] if item.get("id")}
+
+
 def main():
     rows = {}
     if os.path.exists(md_tree.NEW_LIST):
         rows = {r["bbbs"]: r for r in json.load(open(md_tree.NEW_LIST, encoding="utf-8"))["rows"]}
+    rules = load_rules()
 
     n = 0
     ids = set()
@@ -26,6 +33,8 @@ def main():
     errors = 0
     badid = 0
     title_drift = []
+    rule_files = 0
+    rule_unlisted = []
     for dirpath, _, filenames in os.walk(md_tree.MD_ROOT):
         for fn in sorted(filenames):
             if not fn.endswith(".md"):
@@ -60,6 +69,20 @@ def main():
             if not body.startswith(prefix) or len(body.rstrip()) <= len(prefix.rstrip()):
                 errors += 1
                 print("正文缺失:", path)
+
+            if fm.get("type") == md_tree.RULE_TYPE:
+                rule_files += 1
+                if not md_tree.RULE_ID_RE.match(fm["id"]):
+                    errors += 1
+                    print("部门规章 id 不符合规则:", path, fm["id"])
+                item = rules.get(fm["id"])
+                if not item:
+                    rule_unlisted.append(path)
+                elif item.get("status") and item["status"] != fm.get("status"):
+                    errors += 1
+                    print(f"status 与 new_rules 不一致: {path}: {fm.get('status')!r} -> {item['status']!r}")
+                continue
+
             bbbs = md_tree.bbbs_of_id(fm["id"])
             if not bbbs:
                 badid += 1
@@ -76,6 +99,10 @@ def main():
                     title_drift.append((path, fm.get("title"), r.get("title")))
 
     print(f"markdown 文件: {n} | id 唯一: {len(ids)} | 解析/格式/status错误: {errors} | id 解码失败: {badid}")
+    if rule_files:
+        print(f"部门规章: {rule_files} 条 | 索引无对应: {len(rule_unlisted)} 条")
+        for path in rule_unlisted[:5]:
+            print("  -", os.path.relpath(path, md_tree.MD_ROOT))
     if title_drift:
         print(f"title 与 new_list 漂移 {len(title_drift)} 条（告警，不判失败；上游标题变更不自动同步）:")
         for p, old, new in title_drift[:5]:

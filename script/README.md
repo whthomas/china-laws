@@ -1,6 +1,6 @@
 # 法律条款更新脚本使用说明
 
-本目录存放法律条款更新流水线的全部脚本，用于把[国家法律法规数据库](https://flk.npc.gov.cn)（flk.npc.gov.cn）的更新同步到本地。
+本目录存放法律条款更新流水线的全部脚本，用于把[国家法律法规数据库](https://flk.npc.gov.cn)（flk.npc.gov.cn）以及国家发展改革委、商务部公开栏目中的部门规章同步到本地。
 
 ## 设计：markdown/ 文档树是唯一数据源
 
@@ -9,7 +9,8 @@
 - 新法规抓取成功后立即落盘为一个 md 文件，格式与存量文件完全一致；
 - 时效性状态变化通过原地改写 frontmatter 的 `status` 行同步；
 - 断点续传以文件为单位：某条法规抓取成功 = 文档树中存在对应 md 文件，重跑自动跳过；
-- 唯一的辅助状态文件是 `new_list.json`（约 12MB）：远端全量索引快照，用于判断"哪些是新增法规"和刷新时效性状态，不存正文。
+- flk 的辅助状态文件是 `new_list.json`（约 12MB）：远端全量索引快照，用于判断"哪些是新增法规"和刷新时效性状态，不存正文。
+- 部门规章的辅助状态文件是 `new_rules.json`：发改委/商务部规章索引快照，用于判断新增和刷新 status，不存正文。
 
 ### 公共模块 md_tree.py
 
@@ -17,10 +18,12 @@ frontmatter 解析/渲染、id ↔ bbbs 转换、文件命名与省份归属规�
 
 省份归属优先级：`zdjgCodeId` 省份码（权威）→ `MANUAL_PROV` 手工表 → 机关名/标题的省份前缀 → `CITY2PROV` 城市归属表（327 个市/自治州/盟，2026-09 上游对市级法规改打 `zdjgCodeId=9999` 后的主要兜底；仍无法归属时入 `地方性法规/未识别省份/`）。市/自治州级机关名（如"杭州市人民代表大会常务委员会"）经 `CITY2PROV` 解析，县级法规按 `MANUAL_PROV` 逐条维护。
 
+部门规章的 `id` 不使用 flk 的 bbbs：规则为 `<source>-<详情页 URL 文件名去扩展名>`（`source` 为 `ndrc` 或 `mofcom`），`scan_ids()` 会跳过 `type: 部门规章` 的文件，避免混入 flk 的 id 索引。
+
 ## 前置条件
 
 - Python ≥ 3.8（仅依赖标准库，无需安装第三方包）
-- 可访问 `flk.npc.gov.cn` 的网络环境
+- 可访问 `flk.npc.gov.cn`、`www.ndrc.gov.cn`、`www.mofcom.gov.cn` 的网络环境
 
 脚本通过自身所在位置定位仓库根目录（`script/` 的上一级），**在任意工作目录下执行均可**；下文命令以仓库根目录为执行目录示例。
 
@@ -30,8 +33,10 @@ frontmatter 解析/渲染、id ↔ bbbs 转换、文件命名与省份归属规�
 | --- | --- | --- | --- | --- |
 | ① | `fetch_new_list.py` | 远端列表 API | `new_list.json` | 数分钟 |
 | ② | `fetch_new_laws.py` | `new_list.json` + `markdown/` | 新法规 md 文件直接写入 `markdown/` | 视新增量而定，大批量可达数小时 |
-| ③ | `update_status.py` | `new_list.json` + `markdown/` | 原地刷新存量 md 的 status | 1–2 分钟 |
-| ④ | `verify_all.py`（可选） | `new_list.json` + `markdown/` | 校验报告 | 1–2 分钟 |
+| ①' | `fetch_new_rules_list.py` | 发改委/商务部列表页 | `new_rules.json` | 约 20–30 秒 |
+| ②' | `fetch_new_rules.py` | `new_rules.json` + `markdown/部门规章/` | 新规章 md 文件 | 视新增量而定；逐条限速 1.5s |
+| ③ | `update_status.py` | `new_list.json` + `new_rules.json` + `markdown/` | 原地刷新两类 md 的 status | 1–2 分钟 |
+| ④ | `verify_all.py`（可选） | `new_list.json` + `new_rules.json` + `markdown/` | 校验报告 | 1–2 分钟 |
 
 `supervise_crawl.py` 是 ② 的监督包装，可选，适合无人值守场景。
 
@@ -45,11 +50,68 @@ python3 script/update_status.py            # ③ 刷新存量法规时效性状�
 python3 script/verify_all.py               # ④ 最终校验（可选）
 ```
 
+部门规章单独同步：
+
+```bash
+python3 script/fetch_new_rules_list.py        # ①' 抓取发改委/商务部规章索引
+python3 script/fetch_new_rules.py --dry-run   # ②' 先看待抓取量
+python3 script/fetch_new_rules.py             # ②' 抓取正文，写入 markdown/部门规章/
+python3 script/update_status.py               # ③ 同时刷新 flk 与部门规章
+python3 script/verify_all.py                  # ④ 全库校验
+```
+
 ② 耗时过长或经常卡死时，改用监督模式：
 
 ```bash
 python3 script/supervise_crawl.py
 ```
+
+## 部门规章数据源（发改委 / 商务部）
+
+部门规章不在 flk 收录范围内，由两个官方栏目补充：
+
+| source | 栏目 | 入口 | 抓取范围 |
+| --- | --- | --- | --- |
+| `ndrc` | 国家发展改革委 → 政务公开 → 政策 → 发展改革委令 | <https://www.ndrc.gov.cn/xxgk/zcfb/fzggwl/> | 栏目全部分页（2026-12-02 快照 221 条委令，另有 6 条新闻稿不纳入；含 2017 年第 11 号令、2026 年第 49 号令） |
+| `mofcom` | 商务部 → 政府信息公开 → 规章 | <https://www.mofcom.gov.cn/zfxxgk/zc/gz/index.html> | 规章库全部条目（快照 152 条，栏目检索范围为现行有效） |
+
+- `fetch_new_rules_list.py`：抓取两站列表，写入 `new_rules.json`（`{generated, sources, total, items}`；每项含 `id/source/title_raw/url/date[/sub]`）。
+- `fetch_new_rules.py`：按 `id` 断点续传，逐条抓详情并写入 `markdown/部门规章/`。`--dry-run` 预览；`--source ndrc|mofcom` 只跑单站；`--limit N` 限制条数。已存在的 `id` 自动跳过；不同源标题（统一全/半角括号与空白）和发布年份相同的视为同一条，先入库者优先。
+- 两站请求间隔均 ≥1.5s，带普通浏览器 UA，失败重试 3 次；不绕过验证码/登录，不使用镜像站。
+
+### id 规则
+
+`<source>-<详情页 URL 文件名去扩展名>`，示例：
+
+- 发改委 2026 年第 49 号令：`ndrc-t20261022_1408298`
+- 商务部 2014 年第 3 号令：`mofcom-art_d59944d4f06047b1879eedb3c94c6578`
+
+来源前缀 + URL token 稳定、可回溯，且不会与 flk 的 `urlencode(base64(bbbs))` 冲突。
+
+### frontmatter 约定
+
+沿用同一组字段，差异：
+
+- `type` 固定为 `部门规章`；
+- `publish` / `effective_date` 取自详情页公告或商务部规章副标题（“YYYY年M月D日公布……自……起施行”），不是列表页的网站发布时间；
+- `status`：商务部“规章”栏目检索范围为现行有效，写 `有效`；发改委“发展改革委令”栏目不提供时效性，留空，不臆测“已废止/已修改”；
+- `url` 为详情页；`download_link_word` / `download_link_pdf` 填页面内可下载的 Word/PDF 附件；OFD 仅用于解析正文，不写入下载字段；
+- 正文优先详情页 HTML；只有附件时按 OFD > DOCX > DOC > PDF 选择可解析格式。OFD/PDF 用标准库解析，DOCX 用 `zipfile` + XML。扫描件/图片版没有文本层时该条失败并在结束时列出，不写半截文件（2026-12-02 快照：发改委 4 条、商务部 1 条）。
+
+### 与 flk 四步一起跑
+
+先跑 flk 的 ①②，再跑部门规章的 ①'②'，最后统一跑 ③④：
+
+```bash
+python3 script/fetch_new_list.py
+python3 script/fetch_new_laws.py
+python3 script/fetch_new_rules_list.py
+python3 script/fetch_new_rules.py
+python3 script/update_status.py
+python3 script/verify_all.py
+```
+
+`update_status.py` 对 flk 条目用 `new_list.json`、对部门规章用 `new_rules.json` 刷新 status；`verify_all.py` 对两类都做 frontmatter/回环/正文非空检查，并分别与各自索引交叉核对。
 
 ## 各脚本详细说明
 
@@ -98,11 +160,11 @@ python3 script/supervise_crawl.py [target]
 python3 script/update_status.py
 ```
 
-用 `new_list.json` 的最新状态刷新文档树中存量法规的时效性（有效/已修改/已废止/尚未生效；新库无时效性标记的决定类条目置空）：
+用 `new_list.json` 的最新状态刷新 flk 存量法规的时效性（有效/已修改/已废止/尚未生效；新库无时效性标记的决定类条目置空），并用 `new_rules.json` 刷新部门规章的 status：
 
 - 原地更新 frontmatter 的 `status` 行，正文与其余字段原样回写——除该行外与原文件逐字节一致（`verify_all.py` 的回环校验可证实）；
 - 同时报告"新库有而本地缺失"的条数（提示运行 ② 补抓）；
-- `id` 无法解码/解析失败的文件才判非 0 退出。
+- flk 的 `id` 无法解码、或任一类 frontmatter 解析失败时判非 0 退出。
 
 ### ④ verify_all.py — 一致性校验（可选）
 
@@ -112,8 +174,9 @@ python3 script/verify_all.py
 
 对文档树做全量校验：
 
-- **树自洽**：frontmatter 完整可解析、字段齐全、id 唯一且可解码、重新渲染与原文逐字节一致（防格式漂移）、正文非空；
-- **与 `new_list.json` 交叉核对**：status 不一致判失败（③ 可修复）；title 不一致仅告警——上游标题本身存在漂移（如给失效决定追加“（失效）”后缀、修订笔误等），本地标题以实际文档为准，不自动同步；
+- **树自洽**：frontmatter 完整可解析、字段齐全、id 唯一、重新渲染与原文逐字节一致（防格式漂移）、正文非空；
+- **flk 条目**：id 可解码回 bbbs，与 `new_list.json` 交叉核对 status（不一致判失败，③ 可修复）；title 不一致仅告警——上游标题本身存在漂移（如给失效决定追加“（失效）”后缀、修订笔误等），本地标题以实际文档为准，不自动同步；
+- **部门规章条目**：id 符合 `ndrc-*` / `mofcom-*` 规则，与 `new_rules.json` 的 status 交叉核对；索引中不存在的 id 告警；
 - 新库有而树中缺失的条目计数并给出示例（告警不判失败，抓取失败/待抓取属正常状态）；
 - 全部通过打印 `全部通过 ✓` 并以 0 退出。
 
@@ -123,9 +186,11 @@ python3 script/verify_all.py
 - **② 长时间卡住不动？** 改用 `python3 script/supervise_crawl.py` 监督模式，卡死会自动强杀重启。
 - **误删了几个 md 文件？** 重跑 ②（该条不在树中即视为待抓取，会自动补抓），随后跑一遍 ③④。
 - **status 与官网不一致？** 跑 ① 刷新索引，再跑 ③。
+- **部门规章某条失败？** 看脚本结束时的失败列表。常见原因是附件为扫描件/图片版（无文本层）或仅提供 `.doc`；重跑会自动重试。不要用来源不明的镜像站替代。
 - **想要 JSON 格式的全量数据？** frontmatter 就是结构化元数据（每文件一条记录）；如需单一 JSON，可自行遍历 `markdown/` 用 `md_tree.parse` 聚合导出。
 
 ## 注意事项
 
-- 数据来源为国家法律法规数据库公开页面，仅供学习研究使用，请勿用于商业用途；正式引用以官方发布为准。
+- 数据来源为国家法律法规数据库、国家发展改革委、商务部公开页面，仅供学习研究使用，请勿用于商业用途；正式引用以官方发布为准。
+- 发改委“发展改革委令”是历史栏目，不提供时效性；早期少量条目的详情页只有公告/短决定，正文以页面实际公开内容为准。
 - 脚本已内置限速与重试，请合理使用，避免对源站造成压力。
