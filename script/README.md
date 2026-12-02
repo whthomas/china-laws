@@ -118,6 +118,16 @@ python3 script/supervise_crawl.py
 - 官网出文本版后恢复：先 `python3 script/fetch_new_rules_list.py` 刷新索引（若详情页 URL 变化，id 也会变化），再 `python3 script/fetch_new_rules.py --retry-no-text`；成功后对应表项自动消失。若新条目有新的 id，正常跑 `fetch_new_rules.py` 即可入库。
 - 表中 id 若已手工入库，下次运行会先自动清理该表项（输出“跳过表清理已入库 N 条”）。
 
+### find_repeals.py — 抽取部门规章废止条款（只读）
+
+```bash
+python3 script/find_repeals.py [--out PATH]
+```
+
+- 只读扫描 `markdown/部门规章/*.md` 的正文与附则，抽取「《X》（…令 YYYY 年第 N 号）同时废止」及变体（同时废止 / 予以废止 / 自行废止 / 自…起废止 / 废止《…》等），一句多目标按目标拆行；
+- 依次按令号、标题匹配库内文件，匹配不到再看 `markdown/` 其他类型目录（只记录路径，不标）；每条给出高/低置信度及原因；
+- 输出仓库根目录的 `repeal_candidates.md`（`--out` 可改），含拟标记清单、未匹配废止句、被多部令废止的文件和低置信度条目；**不修改任何 md 文件**。
+
 ### 与 flk 四步一起跑
 
 先跑 flk 的 ①②，再跑部门规章的 ①'②'，最后统一跑 ③④：
