@@ -36,6 +36,12 @@ MOFCOM_PARAMS = {
 
 GAP = 1.5          # 站点限速：相邻请求最小间隔（秒）
 RETRIES = 3
+
+
+class NoTextLayer(RuntimeError):
+    """附件存在但无可提取文本层（扫描件/图片版），重试无法解决。"""
+
+
 _last_request = 0.0
 
 
@@ -523,7 +529,7 @@ def _parse_attachment(att, referer, title):
     else:
         raise RuntimeError('不支持 .doc 二进制格式')
     if not text.strip():
-        raise RuntimeError('附件无可提取文本（可能是扫描件/图片版）')
+        raise NoTextLayer('附件无可提取文本（可能是扫描件/图片版）')
     return text
 
 
@@ -540,23 +546,29 @@ def fetch_rule(item):
         selected = _select_attachments(spec["attachments"], item["source"])
         if not selected:
             raise RuntimeError('详情页无正文，且未找到可解析的附件')
-        texts, errors = [], []
+        texts, errors, only_no_text = [], [], True
         for att in selected:
             try:
                 text = _parse_attachment(att, item["url"], spec["title"])
                 if text.strip():
                     texts.append(text)
+            except NoTextLayer as exc:
+                errors.append(f"{att['kind']}: {exc}")
             except Exception as exc:  # noqa: BLE001 - 单个附件失败继续尝试其他格式
+                only_no_text = False
                 errors.append(f"{att['kind']}: {exc}")
         if not texts:
-            raise RuntimeError('附件解析失败: ' + '; '.join(errors))
+            message = '附件解析失败: ' + '; '.join(errors)
+            if only_no_text and errors:
+                raise NoTextLayer(message)
+            raise RuntimeError(message)
         notice = rule_text.blocks_markdown(spec["notice_blocks"], spec["title"]) if spec["notice_blocks"] else ''
         body = (notice + '\n\n' if notice else '') + '\n\n'.join(texts)
 
     compact = re.sub(r'\s+', '', body)
     if len(compact) < 300 and re.search(r'\.(?:pdf|ofd|docx?)(?![\w])', body) \
             and not re.search(r'第[一二三四五六七八九十百零〇]+条', body):
-        raise RuntimeError('附件仅有文件链接，正文可能是扫描件/图片版')
+        raise NoTextLayer('附件仅有文件链接，正文可能是扫描件/图片版')
 
     word = next((a['url'] for a in spec["attachments"] if a['kind'] in ('doc', 'docx')), '')
     pdf = next((a['url'] for a in spec["attachments"] if a['kind'] == 'pdf'), '')

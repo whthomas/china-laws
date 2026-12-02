@@ -34,7 +34,7 @@ frontmatter 解析/渲染、id ↔ bbbs 转换、文件命名与省份归属规�
 | ① | `fetch_new_list.py` | 远端列表 API | `new_list.json` | 数分钟 |
 | ② | `fetch_new_laws.py` | `new_list.json` + `markdown/` | 新法规 md 文件直接写入 `markdown/` | 视新增量而定，大批量可达数小时 |
 | ①' | `fetch_new_rules_list.py` | 发改委/商务部列表页 | `new_rules.json` | 约 20–30 秒 |
-| ②' | `fetch_new_rules.py` | `new_rules.json` + `markdown/部门规章/` | 新规章 md 文件 | 视新增量而定；逐条限速 1.5s |
+| ②' | `fetch_new_rules.py` | `new_rules.json` + `markdown/部门规章/` + `rules_no_text.json` | 新规章 md 文件 | 视新增量而定；逐条限速 1.5s |
 | ③ | `update_status.py` | `new_list.json` + `new_rules.json` + `markdown/` | 原地刷新两类 md 的 status | 1–2 分钟 |
 | ④ | `verify_all.py`（可选） | `new_list.json` + `new_rules.json` + `markdown/` | 校验报告 | 1–2 分钟 |
 
@@ -76,7 +76,7 @@ python3 script/supervise_crawl.py
 | `mofcom` | 商务部 → 政府信息公开 → 规章 | <https://www.mofcom.gov.cn/zfxxgk/zc/gz/index.html> | 规章库全部条目（快照 152 条，栏目检索范围为现行有效） |
 
 - `fetch_new_rules_list.py`：抓取两站列表，写入 `new_rules.json`（`{generated, sources, total, items}`；每项含 `id/source/title_raw/url/date[/sub]`）。
-- `fetch_new_rules.py`：按 `id` 断点续传，逐条抓详情并写入 `markdown/部门规章/`。`--dry-run` 预览；`--source ndrc|mofcom` 只跑单站；`--limit N` 限制条数。已存在的 `id` 自动跳过；不同源标题（统一全/半角括号与空白）和发布年份相同的视为同一条，先入库者优先。
+- `fetch_new_rules.py`：按 `id` 断点续传，逐条抓详情并写入 `markdown/部门规章/`。`--dry-run` 预览；`--source ndrc|mofcom` 只跑单站；`--limit N` 限制条数；`--retry-no-text` 忽略无文本层跳过表重试。已存在的 `id` 自动跳过；不同源标题（统一全/半角括号与空白）和发布年份相同的视为同一条，先入库者优先；无文本层条目记入 `script/rules_no_text.json` 并默认跳过。
 - 两站请求间隔均 ≥1.5s，带普通浏览器 UA，失败重试 3 次；不绕过验证码/登录，不使用镜像站。
 
 ### id 规则
@@ -96,7 +96,27 @@ python3 script/supervise_crawl.py
 - `publish` / `effective_date` 取自详情页公告或商务部规章副标题（“YYYY年M月D日公布……自……起施行”），不是列表页的网站发布时间；
 - `status`：商务部“规章”栏目检索范围为现行有效，写 `有效`；发改委“发展改革委令”栏目不提供时效性，留空，不臆测“已废止/已修改”；
 - `url` 为详情页；`download_link_word` / `download_link_pdf` 填页面内可下载的 Word/PDF 附件；OFD 仅用于解析正文，不写入下载字段；
-- 正文优先详情页 HTML；只有附件时按 OFD > DOCX > DOC > PDF 选择可解析格式。OFD/PDF 用标准库解析，DOCX 用 `zipfile` + XML。扫描件/图片版没有文本层时该条失败并在结束时列出，不写半截文件（2026-12-02 快照：发改委 4 条、商务部 1 条）。
+- 正文优先详情页 HTML；只有附件时按 OFD > DOCX > DOC > PDF 选择可解析格式。OFD/PDF 用标准库解析，DOCX 用 `zipfile` + XML。扫描件/图片版没有文本层时记入 `script/rules_no_text.json`，默认跳过，不计 fail、不写半截文件（2026-12-02 快照 5 条，见下节）。
+
+### 已知限制：无文本层跳过表
+
+官网有 5 条部门规章只提供扫描件/图片版 PDF（无文本层），标准库无法抽取正文。脚本把它们视为永久失败，记入 `script/rules_no_text.json`（随仓库提交），后续默认跳过，不计入 fail、不导致非 0 退出：
+
+| id | 标题 | 来源 |
+| --- | --- | --- |
+| `ndrc-t20250930_1400839` | 政府粮食储备安全风险事项报告管理办法（试行）2025 年第 32 号令 | 发改委 |
+| `ndrc-t20130117_960748` | 粉煤灰综合利用管理办法 2013 年第 19 号令 | 发改委 |
+| `ndrc-t20120308_960739` | 中央投资项目招标代理资格管理办法 2012 年第 13 号令 | 发改委 |
+| `ndrc-t20110812_960733` | 规章和规范性文件清理结果 2011 年第 10 号令 | 发改委 |
+| `mofcom-art_6e9895da81ea46098b25fc52f21c4f47` | 跨境服务贸易特别管理措施（负面清单）等 2 个 2024 年版负面清单 | 商务部 |
+
+表结构为 `{"updated", "items": [{"id", "title", "url", "source", "reason", "recorded"}]}`。默认运行输出会单独显示“已知无文本层跳过 N 条”；超时、HTTP 错误、解析异常仍按临时失败重试 3 次，并在结束时 exit 1。
+
+- 查看跳过表：`cat script/rules_no_text.json`
+- 重试全部：`python3 script/fetch_new_rules.py --retry-no-text`；成功入库的 id 自动从表中移除，仍无文本层的会更新 `recorded`。
+- 只试单站/单条：`--retry-no-text --source ndrc|mofcom --limit 1`（`--limit` 取过滤后待抓取列表的前 N 条）。
+- 官网出文本版后恢复：先 `python3 script/fetch_new_rules_list.py` 刷新索引（若详情页 URL 变化，id 也会变化），再 `python3 script/fetch_new_rules.py --retry-no-text`；成功后对应表项自动消失。若新条目有新的 id，正常跑 `fetch_new_rules.py` 即可入库。
+- 表中 id 若已手工入库，下次运行会先自动清理该表项（输出“跳过表清理已入库 N 条”）。
 
 ### 与 flk 四步一起跑
 
@@ -186,7 +206,7 @@ python3 script/verify_all.py
 - **② 长时间卡住不动？** 改用 `python3 script/supervise_crawl.py` 监督模式，卡死会自动强杀重启。
 - **误删了几个 md 文件？** 重跑 ②（该条不在树中即视为待抓取，会自动补抓），随后跑一遍 ③④。
 - **status 与官网不一致？** 跑 ① 刷新索引，再跑 ③。
-- **部门规章某条失败？** 看脚本结束时的失败列表。常见原因是附件为扫描件/图片版（无文本层）或仅提供 `.doc`；重跑会自动重试。不要用来源不明的镜像站替代。
+- **部门规章某条失败？** 扫描件/图片版无文本层现在会写入 `script/rules_no_text.json` 并默认跳过；临时失败（超时/HTTP/解析异常）才计入失败列表，重跑会自动重试。需要重试跳过表时用 `--retry-no-text`。不要用来源不明的镜像站替代。
 - **想要 JSON 格式的全量数据？** frontmatter 就是结构化元数据（每文件一条记录）；如需单一 JSON，可自行遍历 `markdown/` 用 `md_tree.parse` 聚合导出。
 
 ## 注意事项
