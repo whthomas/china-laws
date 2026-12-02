@@ -29,6 +29,9 @@ META_FIELDS = [
     "download_link_word", "download_link_html", "download_link_pdf",
 ]
 
+# 可选字段：紧跟 status 之后渲染，仅在文件里有值时输出（部门规章由 apply_repeals.py 按批准清单写入）。
+OPTIONAL_META_FIELDS = ("repealed_by", "repealed_date")
+
 STATUS_MAP = {1: "已废止", -1: "已废止", 2: "已修改", 3: "有效", 4: "尚未生效", None: ""}
 RULE_TYPE = "部门规章"
 RULE_ID_RE = re.compile(r"^(?:ndrc|mofcom)-[A-Za-z0-9_]+$")
@@ -227,6 +230,8 @@ def render(law: dict, body: str = None) -> str:
     lines = ["---"]
     for field in META_FIELDS:
         lines.append(f"{field}: {yaml_str(law.get(field, ''))}")
+        if field == "status":
+            lines += [f"{k}: {yaml_str(law[k])}" for k in OPTIONAL_META_FIELDS if law.get(k)]
     lines.append("---")
     if body is not None:
         return "\n".join(lines) + "\n" + body

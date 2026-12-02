@@ -21,9 +21,10 @@ python3 script/verify_all.py        # ④ 校验文档树（可选）
 python3 script/fetch_new_rules_list.py   # 抓取两站规章索引 → new_rules.json
 python3 script/fetch_new_rules.py        # 抓取新增规章正文 → markdown/部门规章/（支持断点续传）
 python3 script/find_repeals.py           # 只读抽取废止条款 → repeal_candidates.md（不改数据）
+python3 script/apply_repeals.py --apply  # 按批准清单 script/approved_repeals.json 标「已废止」
 ```
 
-`find_repeals.py` 只读扫描部门规章，生成仓库根目录的 `repeal_candidates.md` 拟废止清单（`--out` 可改路径），不修改任何 markdown 数据。
+`find_repeals.py` 只读扫描部门规章，生成仓库根目录的 `repeal_candidates.md` 拟废止清单（`--out` 可改路径），不修改任何 markdown 数据。清单经人工过目后，成立的条目保留到 `script/approved_repeals.json`，再由 `apply_repeals.py` 写入 `status: 已废止`、`repealed_by`、`repealed_date`（流程见 [script/README.md](script/README.md)）。
 
 ③④ 同时覆盖 flk 条目与部门规章。
 
@@ -56,6 +57,8 @@ china-laws/
     ├── fetch_new_rules_list.py  # ①' 抓取发改委/商务部部门规章索引
     ├── fetch_new_rules.py       # ②' 下载新增部门规章正文
     ├── find_repeals.py          # 只读抽取部门规章废止条款，生成拟标记清单
+    ├── apply_repeals.py        # 按批准清单把被废止的部门规章标为已废止
+    ├── approved_repeals.json   # 废止标记批准清单（人工过目后保留）
     ├── rule_source.py      # 部门规章数据源适配（列表/详情/附件）
     ├── rule_text.py        # HTML/OFD/PDF/DOCX 正文提取
     ├── supervise_crawl.py  # 爬虫监督（可选）
@@ -78,6 +81,7 @@ china-laws/
 | `publish` / `effective_date` | 发布 / 施行日期 |
 | `type` | 类型（见下方分布） |
 | `status` | 时效性：有效 / 已修改 / 已废止 / 尚未生效（决定类无时效性标记时为空） |
+| `repealed_by` / `repealed_date` | 可选，仅被标「已废止」的部门规章由 `apply_repeals.py` 写入：废止它的文件 `id`、废止生效日 |
 | `url` | 详情页链接 |
 | `download_link_word` / `download_link_html` / `download_link_pdf` | 官方文档下载链接（部分条目为空） |
 

@@ -35,6 +35,8 @@ frontmatter 解析/渲染、id ↔ bbbs 转换、文件命名与省份归属规�
 | ② | `fetch_new_laws.py` | `new_list.json` + `markdown/` | 新法规 md 文件直接写入 `markdown/` | 视新增量而定，大批量可达数小时 |
 | ①' | `fetch_new_rules_list.py` | 发改委/商务部列表页 | `new_rules.json` | 约 20–30 秒 |
 | ②' | `fetch_new_rules.py` | `new_rules.json` + `markdown/部门规章/` + `rules_no_text.json` | 新规章 md 文件 | 视新增量而定；逐条限速 1.5s |
+| ③' | `find_repeals.py`（只读） | `markdown/部门规章/` + `approved_repeals.json` | `repeal_candidates.md` 拟标记清单（不入库） | 约 1 秒 |
+| ④' | `apply_repeals.py --apply`（③' 清单人工过目后） | `approved_repeals.json` + `markdown/部门规章/` | 被废止文件的 status / repealed_by / repealed_date | 约 1 秒 |
 | ③ | `update_status.py` | `new_list.json` + `new_rules.json` + `markdown/` | 原地刷新两类 md 的 status | 1–2 分钟 |
 | ④ | `verify_all.py`（可选） | `new_list.json` + `new_rules.json` + `markdown/` | 校验报告 | 1–2 分钟 |
 
@@ -56,6 +58,8 @@ python3 script/verify_all.py               # ④ 最终校验（可选）
 python3 script/fetch_new_rules_list.py        # ①' 抓取发改委/商务部规章索引
 python3 script/fetch_new_rules.py --dry-run   # ②' 先看待抓取量
 python3 script/fetch_new_rules.py             # ②' 抓取正文，写入 markdown/部门规章/
+python3 script/find_repeals.py                  # ③' 只读扫描废止条款 → repeal_candidates.md（汇报「新增候选」，不自动落盘）
+python3 script/apply_repeals.py --apply         # ④' 按批准清单落盘「已废止」（幂等；新候选须先人工过目）
 python3 script/update_status.py               # ③ 同时刷新 flk 与部门规章
 python3 script/verify_all.py                  # ④ 全库校验
 ```
@@ -94,7 +98,7 @@ python3 script/supervise_crawl.py
 
 - `type` 固定为 `部门规章`；
 - `publish` / `effective_date` 取自详情页公告或商务部规章副标题（“YYYY年M月D日公布……自……起施行”），不是列表页的网站发布时间；
-- `status`：商务部“规章”栏目检索范围为现行有效，写 `有效`；发改委“发展改革委令”栏目不提供时效性，留空，不臆测“已废止/已修改”；
+- `status`：商务部“规章”栏目检索范围为现行有效，写 `有效`；发改委“发展改革委令”栏目不提供时效性，留空，不臆测“已废止/已修改”。被废止的规章由 `apply_repeals.py` 按批准清单写 `已废止`，并加 `repealed_by`（废止它的文件 id）+ `repealed_date`（废止生效日），这两个可选字段紧跟 `status`、仅在有值时出现（见下文「部门规章废止标记」）；
 - `url` 为详情页；`download_link_word` / `download_link_pdf` 填页面内可下载的 Word/PDF 附件；OFD 仅用于解析正文，不写入下载字段；
 - 正文优先详情页 HTML；只有附件时按 OFD > DOCX > DOC > PDF 选择可解析格式。OFD/PDF 用标准库解析，DOCX 用 `zipfile` + XML。扫描件/图片版没有文本层时记入 `script/rules_no_text.json`，默认跳过，不计 fail、不写半截文件（2026-12-02 快照 5 条，见下节）。
 
@@ -118,15 +122,36 @@ python3 script/supervise_crawl.py
 - 官网出文本版后恢复：先 `python3 script/fetch_new_rules_list.py` 刷新索引（若详情页 URL 变化，id 也会变化），再 `python3 script/fetch_new_rules.py --retry-no-text`；成功后对应表项自动消失。若新条目有新的 id，正常跑 `fetch_new_rules.py` 即可入库。
 - 表中 id 若已手工入库，下次运行会先自动清理该表项（输出“跳过表清理已入库 N 条”）。
 
-### find_repeals.py — 抽取部门规章废止条款（只读）
+### 部门规章废止标记：find_repeals.py → 人工过目 → apply_repeals.py
+
+发改委栏目不提供时效性，被后续令废止的规章 status 会一直为空。处理分两步，**先出清单、人工过目、再落盘**，不自动写：
 
 ```bash
-python3 script/find_repeals.py [--out PATH]
+python3 script/find_repeals.py                         # ① 只读扫描 → repeal_candidates.md
+python3 script/find_repeals.py --json /tmp/draft.json  # 可选：导出批准清单格式草稿
+#   人工过目：删去不成立的条目，保留到 script/approved_repeals.json
+python3 script/apply_repeals.py                        # ② 预览将改动的文件
+python3 script/apply_repeals.py --apply                #    落盘
 ```
+
+**① `find_repeals.py`（只读）**
 
 - 只读扫描 `markdown/部门规章/*.md` 的正文与附则，抽取「《X》（…令 YYYY 年第 N 号）同时废止」及变体（同时废止 / 予以废止 / 自行废止 / 自…起废止 / 废止《…》等），一句多目标按目标拆行；
 - 依次按令号、标题匹配库内文件，匹配不到再看 `markdown/` 其他类型目录（只记录路径，不标）；每条给出高/低置信度及原因；
-- 输出仓库根目录的 `repeal_candidates.md`（`--out` 可改），含拟标记清单、未匹配废止句、被多部令废止的文件和低置信度条目；**不修改任何 md 文件**。
+- 输出仓库根目录的 `repeal_candidates.md`（`--out` 可改；已加入 `.gitignore`），含拟标记清单（每行带原句可核）、新增候选、未匹配废止句、被多部令废止的文件和低置信度条目；**不修改任何 md 文件**；
+- 与 `script/approved_repeals.json` 对照：已匹配行标〔已标〕〔已批准待落盘〕〔新候选〕〔已排除〕，stdout 汇总「批准清单 N 条：已标 a，已批准待落盘 b，已排除 d，新增候选 c」并逐条列出新增候选——每周同步只跑这一步，有新增候选时写进汇报给人工，不自动落盘；
+- `--json PATH` 把已匹配行导出为批准清单格式草稿（全部候选），人工删去不成立的再存为批准清单；
+- 已知盲区：决定类文件「附件 2 废止目录」的表格在 PDF 提取后列序错乱、字符交错（如 2026 年第 45 号令附件 2），无法可靠解析，不纳入；主文「现决定废止《X》等 N 件规章（附件 1）」里的目标会命中，但标「低」并注明「原文含等N件」。
+
+**批准清单 `script/approved_repeals.json`**
+
+`{"updated", "note", "items": [{"id", "title", "repealed_by", "repealed_date", "conf"}], "rejected": [{"id", "title", "reason"}]}`：`items` 是批准落盘的条目——`id` 为被废止文件的 frontmatter id，`repealed_by` 为废止它的文件 id，`repealed_date` 为废止生效日 `YYYY-MM-DD`，`title` / `conf` 仅供阅读；`rejected` 是人工核过不成立的条目（含原因），只为让 `find_repeals.py` 不再把它们当「新增候选」反复提示，不落盘。首批 items 50 条 = 2026-12-02 清单的高置信度 21 条 + 人工核过的低置信度 29 条，rejected 4 条（见 `note`）。
+
+**② `apply_repeals.py`**
+
+- 按批准清单在 `markdown/部门规章/` 定位文件，frontmatter 写 `status: "已废止"`（与 flk 时效性映射同一写法）、`repealed_by`、`repealed_date`，正文与其余字段原样回写；重跑幂等，三字段已一致的跳过；
+- 默认预览，`--apply` 才写盘；任一条无法定位（id 不存在、title 不符、repealed_by 不是部门规章库内 id、日期格式错误）则整体不写、非 0 退出；
+- 落盘后 `update_status.py` 不再按索引刷新这些文件的 status，`verify_all.py` 改为核对标记自洽（status 已废止、日期格式、repealed_by 指向库内 id）；`fetch_new_rules.py` 只写新 id，不会覆盖已有文件。
 
 ### 与 flk 四步一起跑
 
@@ -137,6 +162,7 @@ python3 script/fetch_new_list.py
 python3 script/fetch_new_laws.py
 python3 script/fetch_new_rules_list.py
 python3 script/fetch_new_rules.py
+python3 script/find_repeals.py            # 只读，汇报新增候选（不在批准清单里的）
 python3 script/update_status.py
 python3 script/verify_all.py
 ```
@@ -190,7 +216,7 @@ python3 script/supervise_crawl.py [target]
 python3 script/update_status.py
 ```
 
-用 `new_list.json` 的最新状态刷新 flk 存量法规的时效性（有效/已修改/已废止/尚未生效；新库无时效性标记的决定类条目置空），并用 `new_rules.json` 刷新部门规章的 status：
+用 `new_list.json` 的最新状态刷新 flk 存量法规的时效性（有效/已修改/已废止/尚未生效；新库无时效性标记的决定类条目置空），并用 `new_rules.json` 刷新部门规章的 status；带 `repealed_by` 的部门规章（已按批准清单标已废止）不刷新，单独计入「按批准清单已废止」：
 
 - 原地更新 frontmatter 的 `status` 行，正文与其余字段原样回写——除该行外与原文件逐字节一致（`verify_all.py` 的回环校验可证实）；
 - 同时报告"新库有而本地缺失"的条数（提示运行 ② 补抓）；
@@ -206,7 +232,7 @@ python3 script/verify_all.py
 
 - **树自洽**：frontmatter 完整可解析、字段齐全、id 唯一、重新渲染与原文逐字节一致（防格式漂移）、正文非空；
 - **flk 条目**：id 可解码回 bbbs，与 `new_list.json` 交叉核对 status（不一致判失败，③ 可修复）；title 不一致仅告警——上游标题本身存在漂移（如给失效决定追加“（失效）”后缀、修订笔误等），本地标题以实际文档为准，不自动同步；
-- **部门规章条目**：id 符合 `ndrc-*` / `mofcom-*` 规则，与 `new_rules.json` 的 status 交叉核对；索引中不存在的 id 告警；
+- **部门规章条目**：id 符合 `ndrc-*` / `mofcom-*` 规则，与 `new_rules.json` 的 status 交叉核对；索引中不存在的 id 告警；带 `repealed_by` 的文件不与索引比对，改为核对标记自洽——status 为已废止、`repealed_date` 为 YYYY-MM-DD、`repealed_by` 指向库内 id；
 - 新库有而树中缺失的条目计数并给出示例（告警不判失败，抓取失败/待抓取属正常状态）；
 - 全部通过打印 `全部通过 ✓` 并以 0 退出。
 

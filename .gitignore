@@ -43,3 +43,6 @@ next-env.d.ts
 .work-tmp/*
 article-draft/*
 __pycache__
+
+# find_repeals.py 生成的拟标记清单（可随时重新生成，不入库）
+/repeal_candidates.md

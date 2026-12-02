@@ -4,11 +4,14 @@
 1. 树自洽：每个文件 frontmatter 完整可解析、字段齐全、id 唯一且可解码回 bbbs、
    重新渲染与原文逐字节一致（防格式漂移）、正文非空；
 2. flk 条目与 new_list.json 交叉核对：status 一致（不一致判失败），title 漂移告警；
-3. 部门规章条目校验 id 前缀，并与 new_rules.json 的 status 交叉核对；
+3. 部门规章条目校验 id 前缀，并与 new_rules.json 的 status 交叉核对；带 repealed_by 的
+   文件（apply_repeals.py 按批准清单标已废止）改为核对标记自洽：status 为已废止、
+   repealed_date 为 YYYY-MM-DD、repealed_by 是库内 id，不再与索引比对；
    新库有而树中缺失的条目计数（告警不判失败——抓取失败/未抓取属正常状态）。
 """
 import json
 import os
+import re
 import sys
 
 import md_tree
@@ -35,6 +38,7 @@ def main():
     title_drift = []
     rule_files = 0
     rule_unlisted = []
+    rule_pinned = []
     for dirpath, _, filenames in os.walk(md_tree.MD_ROOT):
         for fn in sorted(filenames):
             if not fn.endswith(".md"):
@@ -75,6 +79,13 @@ def main():
                 if not md_tree.RULE_ID_RE.match(fm["id"]):
                     errors += 1
                     print("部门规章 id 不符合规则:", path, fm["id"])
+                if fm.get("repealed_by"):
+                    rule_pinned.append((path, fm["repealed_by"]))
+                    if (fm.get("status") != "已废止"
+                            or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", fm.get("repealed_date") or "")):
+                        errors += 1
+                        print("废止标记不完整（需 status 已废止 + repealed_date YYYY-MM-DD）:", path)
+                    continue
                 item = rules.get(fm["id"])
                 if not item:
                     rule_unlisted.append(path)
@@ -98,9 +109,14 @@ def main():
                 if (r.get("title") or "") != fm.get("title"):
                     title_drift.append((path, fm.get("title"), r.get("title")))
 
+    for path, by in rule_pinned:
+        if by not in ids:
+            errors += 1
+            print("repealed_by 不是库内 id:", path, by)
     print(f"markdown 文件: {n} | id 唯一: {len(ids)} | 解析/格式/status错误: {errors} | id 解码失败: {badid}")
     if rule_files:
-        print(f"部门规章: {rule_files} 条 | 索引无对应: {len(rule_unlisted)} 条")
+        print(f"部门规章: {rule_files} 条 | 索引无对应: {len(rule_unlisted)} 条 "
+              f"| 按批准清单已废止: {len(rule_pinned)} 条")
         for path in rule_unlisted[:5]:
             print("  -", os.path.relpath(path, md_tree.MD_ROOT))
     if title_drift:

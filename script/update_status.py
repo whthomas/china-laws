@@ -3,7 +3,8 @@
 
 - flk 条目：用 new_list.json 的 sxx 刷新；
 - 部门规章条目：用 new_rules.json 的 status 刷新（商务部规章栏目为现行有效，
-  发改委委令栏目不提供时效性，status 留空）。
+  发改委委令栏目不提供时效性，status 留空）；带 repealed_by 的文件已按批准清单
+  （script/approved_repeals.json）标为已废止，status 以 repealed_by 为准，不再随索引刷新。
 原地更新 markdown 文件：除 status 行外与原文件逐字节一致。
 """
 import json
@@ -24,7 +25,7 @@ def main():
     rows = {r["bbbs"]: r for r in json.load(open(md_tree.NEW_LIST, encoding="utf-8"))["rows"]}
     rules = load_rules()
     scanned = updated = nomatch = badid = parsefail = 0
-    rule_scanned = rule_updated = rule_unlisted = 0
+    rule_scanned = rule_updated = rule_unlisted = rule_pinned = 0
     seen = set()
     changes = []
     for dirpath, _, filenames in os.walk(md_tree.MD_ROOT):
@@ -41,6 +42,9 @@ def main():
                 continue
             if fm.get("type") == md_tree.RULE_TYPE:
                 rule_scanned += 1
+                if fm.get("repealed_by"):
+                    rule_pinned += 1
+                    continue
                 item = rules.get(fm.get("id"))
                 if not item:
                     rule_unlisted += 1
@@ -75,7 +79,7 @@ def main():
           f"| id 无法解码 {badid} | 解析失败 {parsefail}")
     if rule_scanned:
         print(f"部门规章扫描 {rule_scanned} 个 | status 更新 {rule_updated} "
-              f"| 索引无对应 {rule_unlisted}")
+              f"| 索引无对应 {rule_unlisted} | 按批准清单已废止 {rule_pinned}")
     for p, old, new in changes[:20]:
         print(f"  {old or '空'} -> {new}  {os.path.relpath(p, md_tree.MD_ROOT)}")
     if len(changes) > 20:

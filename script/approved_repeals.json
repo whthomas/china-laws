@@ -1,0 +1,378 @@
+{
+ "updated": "2026-12-02",
+ "note": "部门规章废止标记的人工决定记录（事项 #45，Thomas 批准 2026-12-02；来源 find_repeals.py 同日扫描的 repeal_candidates.md）。items = 批准落盘：置信度=高的 21 条 + 人工核过的低置信度 29 条，apply_repeals.py 只读这一节。rejected = 人工核过不成立的 4 条，status 保持空，只为让 find_repeals.py 不再把它们当「新增候选」提示。conf / title 仅供阅读。",
+ "items": [
+  {
+   "id": "ndrc-t20050602_960655",
+   "title": "工程咨询单位资格认定办法",
+   "repealed_by": "ndrc-t20171113_960846",
+   "repealed_date": "2017-12-06",
+   "conf": "高"
+  },
+  {
+   "id": "ndrc-t20050613_960613",
+   "title": "食盐价格管理办法",
+   "repealed_by": "ndrc-t20161009_960827",
+   "repealed_date": "2017-01-01",
+   "conf": "高"
+  },
+  {
+   "id": "ndrc-t20050613_960616",
+   "title": "评标专家和评标专家库管理暂行办法",
+   "repealed_by": "ndrc-t20241017_1393665",
+   "repealed_date": "2025-01-01",
+   "conf": "高"
+  },
+  {
+   "id": "ndrc-t20050614_960634",
+   "title": "能源效率标识管理办法",
+   "repealed_by": "ndrc-t20160308_960813",
+   "repealed_date": "2016-06-01",
+   "conf": "低"
+  },
+  {
+   "id": "ndrc-t20050630_960633",
+   "title": "价格违法行为举报规定",
+   "repealed_by": "ndrc-t20140121_960769",
+   "repealed_date": "2014-05-01",
+   "conf": "低"
+  },
+  {
+   "id": "ndrc-t20050630_960636",
+   "title": "清洁生产审核暂行办法",
+   "repealed_by": "ndrc-t20160519_960820",
+   "repealed_date": "2016-07-01",
+   "conf": "低"
+  },
+  {
+   "id": "ndrc-t20050707_960577",
+   "title": "政府价格决策听证暂行办法",
+   "repealed_by": "ndrc-t20050613_960611",
+   "repealed_date": "2002-12-01",
+   "conf": "低"
+  },
+  {
+   "id": "ndrc-t20050714_960638",
+   "title": "企业投资项目核准暂行办法",
+   "repealed_by": "ndrc-t20140526_960780",
+   "repealed_date": "2014-06-14",
+   "conf": "低"
+  },
+  {
+   "id": "ndrc-t20050801_960661",
+   "title": "价格评估机构资质认定管理办法",
+   "repealed_by": "ndrc-t20160422_960819",
+   "repealed_date": "2016-04-13",
+   "conf": "低"
+  },
+  {
+   "id": "ndrc-t20050801_960666",
+   "title": "价格鉴证师注册管理办法",
+   "repealed_by": "ndrc-t20080819_960715",
+   "repealed_date": "2008-08-02",
+   "conf": "低"
+  },
+  {
+   "id": "ndrc-t20051010_960640",
+   "title": "境外投资项目核准暂行管理办法",
+   "repealed_by": "ndrc-t20140410_960776",
+   "repealed_date": "2014-05-08",
+   "conf": "低"
+  },
+  {
+   "id": "ndrc-t20051206_960672",
+   "title": "清洁发展机制项目运行管理办法",
+   "repealed_by": "ndrc-t20110922_960735",
+   "repealed_date": "2011-08-03",
+   "conf": "低"
+  },
+  {
+   "id": "ndrc-t20051222_960679",
+   "title": "产业结构调整指导目录(2005年本)",
+   "repealed_by": "ndrc-t20110426_960731",
+   "repealed_date": "2011-06-01",
+   "conf": "低"
+  },
+  {
+   "id": "ndrc-t20051230_960682",
+   "title": "国家以工代赈管理办法",
+   "repealed_by": "ndrc-t20150104_960788",
+   "repealed_date": "2015-01-26",
+   "conf": "低"
+  },
+  {
+   "id": "ndrc-t20060206_960684",
+   "title": "政府制定价格成本监审办法",
+   "repealed_by": "ndrc-t20171106_960844",
+   "repealed_date": "2018-01-01",
+   "conf": "低"
+  },
+  {
+   "id": "ndrc-t20060512_960690",
+   "title": "食盐专营许可证管理办法",
+   "repealed_by": "ndrc-t20140421_960777",
+   "repealed_date": "2014-04-12",
+   "conf": "高"
+  },
+  {
+   "id": "ndrc-t20060616_960692",
+   "title": "国家发展和改革委员会行政复议实施办法",
+   "repealed_by": "ndrc-t20240104_1363094",
+   "repealed_date": "2024-02-01",
+   "conf": "低"
+  },
+  {
+   "id": "ndrc-t20070426_960700",
+   "title": "国家认定企业技术中心管理办法",
+   "repealed_by": "ndrc-t20160324_960815",
+   "repealed_date": "2016-04-01",
+   "conf": "高"
+  },
+  {
+   "id": "ndrc-t20080926_960623",
+   "title": "办理开采黄金矿产批准书管理规定",
+   "repealed_by": "ndrc-t20160921_960825",
+   "repealed_date": "2016-07-31",
+   "conf": "低"
+  },
+  {
+   "id": "ndrc-t20081224_960720",
+   "title": "中西部地区外商投资优势产业目录(2008年修订)",
+   "repealed_by": "ndrc-t20130516_960760",
+   "repealed_date": "2013-06-10",
+   "conf": "高"
+  },
+  {
+   "id": "ndrc-t20110104_960727",
+   "title": "反价格垄断规定",
+   "repealed_by": "ndrc-t20190902_960878",
+   "repealed_date": "2019-09-01",
+   "conf": "低"
+  },
+  {
+   "id": "ndrc-t20111229_960737",
+   "title": "外商投资产业指导目录(2011年修订)",
+   "repealed_by": "ndrc-t20150313_960793",
+   "repealed_date": "2015-04-10",
+   "conf": "低"
+  },
+  {
+   "id": "ndrc-t20120629_960741",
+   "title": "煤炭矿区总体规划管理暂行规定",
+   "repealed_by": "ndrc-t20241223_1395117",
+   "repealed_date": "2025-02-01",
+   "conf": "高"
+  },
+  {
+   "id": "ndrc-t20121031_960743",
+   "title": "天然气利用政策",
+   "repealed_by": "ndrc-t20240619_1387036",
+   "repealed_date": "2024-08-01",
+   "conf": "低"
+  },
+  {
+   "id": "ndrc-t20130311_960756",
+   "title": "价格行政处罚程序规定",
+   "repealed_by": "ndrc-t20190401_960869",
+   "repealed_date": "2019-04-01",
+   "conf": "低"
+  },
+  {
+   "id": "ndrc-t20130516_960760",
+   "title": "中西部地区外商投资优势产业目录(2013年修订)",
+   "repealed_by": "ndrc-t20170217_960833",
+   "repealed_date": "2017-03-20",
+   "conf": "高"
+  },
+  {
+   "id": "ndrc-t20130624_960763",
+   "title": "咨询工程师(投资)管理办法",
+   "repealed_by": "ndrc-t20171113_960846",
+   "repealed_date": "2017-12-06",
+   "conf": "高"
+  },
+  {
+   "id": "ndrc-t20130624_960765",
+   "title": "中央预算内投资补助和贴息项目管理办法",
+   "repealed_by": "ndrc-t20161208_960831",
+   "repealed_date": "2017-01-05",
+   "conf": "低"
+  },
+  {
+   "id": "ndrc-t20140320_960774",
+   "title": "天然气基础设施建设与运营管理办法",
+   "repealed_by": "ndrc-t20251113_1401596",
+   "repealed_date": "2026-01-01",
+   "conf": "高"
+  },
+  {
+   "id": "ndrc-t20140410_960776",
+   "title": "境外投资项目核准和备案管理办法",
+   "repealed_by": "ndrc-t20171226_960849",
+   "repealed_date": "2018-03-01",
+   "conf": "低"
+  },
+  {
+   "id": "ndrc-t20140806_960782",
+   "title": "煤炭经营监管办法",
+   "repealed_by": "ndrc-t20190403_960871",
+   "repealed_date": "2019-03-28",
+   "conf": "高"
+  },
+  {
+   "id": "ndrc-t20140814_960784",
+   "title": "电力监控系统安全防护规定",
+   "repealed_by": "ndrc-t20241211_1394960",
+   "repealed_date": "2025-01-01",
+   "conf": "高"
+  },
+  {
+   "id": "ndrc-t20150104_960788",
+   "title": "国家以工代赈管理办法",
+   "repealed_by": "ndrc-t20230119_1347031",
+   "repealed_date": "2023-03-01",
+   "conf": "低"
+  },
+  {
+   "id": "ndrc-t20150313_960793",
+   "title": "外商投资产业指导目录(2015年修订)",
+   "repealed_by": "ndrc-t20170628_960838",
+   "repealed_date": "2017-07-28",
+   "conf": "低"
+  },
+  {
+   "id": "ndrc-t20150420_960798",
+   "title": "水电站大坝运行安全监督管理规定",
+   "repealed_by": "ndrc-t20260928_1407859",
+   "repealed_date": "2026-09-14",
+   "conf": "高"
+  },
+  {
+   "id": "ndrc-t20150427_960800",
+   "title": "基础设施和公用事业特许经营管理办法",
+   "repealed_by": "ndrc-t20240409_1365563",
+   "repealed_date": "2024-05-01",
+   "conf": "高"
+  },
+  {
+   "id": "ndrc-t20160324_960815",
+   "title": "国家企业技术中心认定管理办法",
+   "repealed_by": "ndrc-t20260123_1403413",
+   "repealed_date": "2026-02-01",
+   "conf": "高"
+  },
+  {
+   "id": "ndrc-t20160720_960824",
+   "title": "国有粮油仓储物流设施保护办法",
+   "repealed_by": "ndrc-t20260921_1407733",
+   "repealed_date": "2026-11-01",
+   "conf": "高"
+  },
+  {
+   "id": "ndrc-t20161124_960828",
+   "title": "中华人民共和国国家发展和改革委员会2016年第42号令",
+   "repealed_by": "ndrc-t20230824_1360043",
+   "repealed_date": "2023-10-01",
+   "conf": "低"
+  },
+  {
+   "id": "ndrc-t20161208_960831",
+   "title": "中央预算内投资补助和贴息项目管理办法",
+   "repealed_by": "ndrc-t20260109_1403140",
+   "repealed_date": "2026-03-01",
+   "conf": "高"
+  },
+  {
+   "id": "ndrc-t20170217_960833",
+   "title": "中西部地区外商投资优势产业目录（2017年修订）",
+   "repealed_by": "ndrc-t20190628_960876",
+   "repealed_date": "2019-07-30",
+   "conf": "低"
+  },
+  {
+   "id": "ndrc-t20171226_960849",
+   "title": "企业境外投资管理办法",
+   "repealed_by": "ndrc-t20261022_1408298",
+   "repealed_date": "2026-12-01",
+   "conf": "高"
+  },
+  {
+   "id": "ndrc-t20180628_960861",
+   "title": "外商投资准入特别管理措施（负面清单）（2018年版）",
+   "repealed_by": "ndrc-t20190628_960873",
+   "repealed_date": "2019-07-30",
+   "conf": "低"
+  },
+  {
+   "id": "ndrc-t20180628_960863",
+   "title": "自由贸易试验区外商投资准入特别管理措施（负面清单）（2018年版）",
+   "repealed_by": "ndrc-t20190628_960874",
+   "repealed_date": "2019-07-30",
+   "conf": "低"
+  },
+  {
+   "id": "ndrc-t20190628_960873",
+   "title": "外商投资准入特别管理措施(负面清单)(2019年版)",
+   "repealed_by": "ndrc-t20200624_1231938",
+   "repealed_date": "2020-07-23",
+   "conf": "低"
+  },
+  {
+   "id": "ndrc-t20190628_960874",
+   "title": "自由贸易试验区外商投资准入特别管理措施(负面清单)(2019年版)",
+   "repealed_by": "ndrc-t20200624_1231939",
+   "repealed_date": "2020-07-23",
+   "conf": "低"
+  },
+  {
+   "id": "ndrc-t20191105_1327490",
+   "title": "产业结构调整指导目录（2019年本）",
+   "repealed_by": "ndrc-t20231229_1362999",
+   "repealed_date": "2024-02-01",
+   "conf": "低"
+  },
+  {
+   "id": "ndrc-t20221129_1342486",
+   "title": "粮食流通行政执法办法",
+   "repealed_by": "ndrc-t20260211_1403694",
+   "repealed_date": "2026-04-01",
+   "conf": "高"
+  },
+  {
+   "id": "ndrc-t20230117_1346719",
+   "title": "失信行为纠正后的信用信息修复管理办法(试行)",
+   "repealed_by": "ndrc-t20251126_1401911",
+   "repealed_date": "2026-04-01",
+   "conf": "高"
+  },
+  {
+   "id": "ndrc-t20230406_1353307",
+   "title": "固定资产投资项目节能审查办法",
+   "repealed_by": "ndrc-t20250725_1399391",
+   "repealed_date": "2025-09-01",
+   "conf": "高"
+  }
+ ],
+ "rejected": [
+  {
+   "id": "ndrc-t20230119_1347031",
+   "title": "国家以工代赈管理办法",
+   "reason": "2026 年第 45 号决定附件 1 是修改它，不是废止"
+  },
+  {
+   "id": "ndrc-t20170628_960838",
+   "title": "外商投资产业指导目录（2017年修订）",
+   "reason": "只废止其中的负面清单部分"
+  },
+  {
+   "id": "ndrc-t20050707_960602",
+   "title": "外商投资产业指导目录",
+   "reason": "原句指 2002 年版，库内文件 publish 2005 / effective 2002，元数据自相矛盾"
+  },
+  {
+   "id": "ndrc-t20050614_960646",
+   "title": "煤炭经营监管办法",
+   "reason": "被废止的是库内没有的 2004 年第 25 号版"
+  }
+ ]
+}

@@ -1,17 +1,22 @@
 #!/usr/bin/env python3
-"""只读抽取部门规章中的废止条款，生成拟标记清单（第一阶段，不修改任何数据）。
+"""只读抽取部门规章中的废止条款，生成拟标记清单（不修改任何数据）。
 
 扫描 markdown/部门规章/*.md 的正文与附则，识别「《X》（…令 YYYY 年第 N 号）同时废止」
 及其变体（同时废止 / 予以废止 / 自行废止 / 自…起废止 / 废止《…》等），按目标拆行，
 输出表格与未匹配清单到仓库根目录的 repeal_candidates.md。
 
+废止标记分两步：本脚本出清单 → 人工过目，把成立的条目保留到 script/approved_repeals.json
+（--json PATH 可导出同格式草稿）→ apply_repeals.py --apply 落盘。
+再次运行时按清单对照，已匹配行分别标为〔已标〕〔已批准待落盘〕〔新候选〕〔已排除〕。
+
 本脚本只读 markdown 文档树，绝不写回任何 md 文件；--out 可改输出路径。
 
 用法:
-    python3 script/find_repeals.py [--out PATH]
+    python3 script/find_repeals.py [--out PATH] [--json PATH]
 """
 import argparse
 import datetime
+import json
 import os
 import re
 import sys
@@ -20,6 +25,7 @@ import md_tree
 
 DEPT_DIR = os.path.join(md_tree.MD_ROOT, "部门规章")
 DEFAULT_OUT = os.path.join(md_tree.ROOT, "repeal_candidates.md")
+APPROVED = os.path.join(md_tree.ROOT, "script", "approved_repeals.json")
 
 YEAR = r"\d{4}"
 DATE = rf"({YEAR})\s*年\s*(\d{{1,2}})\s*月\s*(\d{{1,2}})\s*日"
@@ -90,6 +96,8 @@ ANNEX_RE = re.compile(r"^附件\s*(?:[：:0-9、]|$)")
 CLAUSE_COUNT_RE = re.compile(r"等\s*[一二三四五六七八九十百千0-9]+\s*件")
 MODIFY_OR_REPEAL_RE = re.compile(r"(?:修改|修订)\s*(?:或|、|和)\s*废止|废止\s*(?:或|、|和)\s*(?:修改|修订)")
 PARTIAL_RE = re.compile(r"中的[^。；]{0,40}(?:部分|内容|措施|条款)")
+
+TAG_MARK = {"已标": "〔已标〕", "已批准待落盘": "〔已批准待落盘〕", "新增": "〔新候选〕", "已排除": "〔已排除〕"}
 
 
 _INVISIBLE_RE = re.compile(r"[\u00ad\u200b-\u200f\u202a-\u202e\ufeff\ue000-\uf8ff]")
@@ -327,7 +335,7 @@ def doc_effective(body, fm):
     for sent in re.split(r"(?<=[。；;])", body):
         if not re.search(r"施行|实施|执行", sent):
             continue
-        m = re.search(r"自\s*" + DATE + r"\s*起\s*(?:施行|实施|执行)", sent)
+        m = re.search(r"(?:自|于)\s*" + DATE + r"\s*起\s*(?:正式)?\s*(?:施行|实施|执行)", sent)
         if m:
             d = make_date(m.group(1), m.group(2), m.group(3))
             if d:
@@ -363,12 +371,13 @@ def clause_effective(sentence, doc_date, publish):
 
 
 class Doc:
-    __slots__ = ("path", "rel", "title", "norm_title", "order", "publish", "effective",
+    __slots__ = ("path", "rel", "fm", "title", "norm_title", "order", "publish", "effective",
                  "body", "issuers")
 
-    def __init__(self, path, rel, title, order, publish, effective, body, issuers):
+    def __init__(self, path, rel, fm, title, order, publish, effective, body, issuers):
         self.path = path
         self.rel = rel
+        self.fm = fm
         self.title = title
         self.norm_title = normalize_title(title)
         self.order = order
@@ -409,7 +418,7 @@ def load_docs():
             if order and order[0] is None and publish:
                 order = (int(publish[:4]), order[1])
         effective = doc_effective(body, fm)
-        docs.append(Doc(path, os.path.relpath(path, md_tree.ROOT), title, order,
+        docs.append(Doc(path, os.path.relpath(path, md_tree.ROOT), fm, title, order,
                         publish, effective, body, issuer_tokens(fm.get("office") or title)))
     return docs
 
@@ -663,7 +672,58 @@ def build_rows(docs):
     return rows, clause_keys
 
 
-def write_report(path, docs, rows, clause_keys):
+def load_approved():
+    """script/approved_repeals.json -> (批准条目 {目标 id: 条目}, 已排除 {目标 id: 条目})；文件不存在则为空。"""
+    if not os.path.exists(APPROVED):
+        return {}, {}
+    with open(APPROVED, encoding="utf-8") as f:
+        data = json.load(f)
+    approved = {item["id"]: item for item in data.get("items") or [] if item.get("id")}
+    rejected = {item["id"]: item for item in data.get("rejected") or [] if item.get("id")}
+    return approved, rejected
+
+
+def tag_rows(rows, docs, approved, rejected):
+    """已匹配行按清单标状态：已标 / 已批准待落盘 / 新增 / 已排除。返回 (计数, 新增行)。"""
+    by_path = {d.rel: d for d in docs}
+    counts = {"已标": 0, "已批准待落盘": 0, "新增": 0, "已排除": 0}
+    fresh = []
+    for r in rows:
+        r["tag"] = ""
+        if not r["target_path"]:
+            continue
+        d = by_path[r["target_path"]]
+        item = approved.get(d.fm.get("id"))
+        if item is None:
+            r["tag"] = "已排除" if d.fm.get("id") in rejected else "新增"
+        elif (d.fm.get("status") == "已废止" and d.fm.get("repealed_by") == item.get("repealed_by")
+              and d.fm.get("repealed_date") == item.get("repealed_date")):
+            r["tag"] = "已标"
+        else:
+            r["tag"] = "已批准待落盘"
+        counts[r["tag"]] += 1
+        if r["tag"] == "新增":
+            fresh.append(r)
+    return counts, fresh
+
+
+def write_json_draft(path, rows, docs):
+    """已匹配行导出为批准清单格式（全部候选，删去不成立的再存为 approved_repeals.json）。"""
+    by_path = {d.rel: d for d in docs}
+    items = [{
+        "id": by_path[r["target_path"]].fm.get("id"),
+        "title": by_path[r["target_path"]].title,
+        "repealed_by": by_path[r["source_path"]].fm.get("id"),
+        "repealed_date": r["effective"],
+        "conf": r["conf"],
+    } for r in rows if r["target_path"]]
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"updated": datetime.date.today().isoformat(), "items": items},
+                  f, ensure_ascii=False, indent=1)
+        f.write("\n")
+
+
+def write_report(path, docs, rows, clause_keys, counts, fresh):
     matched = [r for r in rows if r["target_path"]]
     high = [r for r in rows if r["conf"] == "高"]
     low = [r for r in rows if r["conf"] == "低"]
@@ -682,15 +742,18 @@ def write_report(path, docs, rows, clause_keys):
 
     now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
     out = []
-    out.append("# 部门规章废止标记 — 拟标记清单（第一阶段）\n")
-    out.append("> 本文件由 `script/find_repeals.py` 只读扫描生成，**未修改任何 markdown 数据**；"
-               "仅供人工复核，确认后再进入第二阶段写 status/repealed_by。\n")
+    out.append("# 部门规章废止标记 — 拟标记清单\n")
+    out.append("> 本文件由 `script/find_repeals.py` 只读扫描生成，**未修改任何 markdown 数据**。"
+               "成立的条目保留到 `script/approved_repeals.json`，再由 `apply_repeals.py --apply` 落盘；"
+               "〔新候选〕需人工过目。\n")
     out.append("## 概览\n")
     out.append(f"- 生成时间：{now}")
     out.append(f"- 扫描文件数：{len(docs)}（`markdown/部门规章/*.md`）")
     out.append(f"- 命中废止句：{len(clause_keys)} 条；拆分后目标行：{len(rows)} 行")
     out.append(f"- 高置信度：{len(high)} 行；低置信度：{len(low)} 行；未匹配：{len(unmatched)} 行")
     out.append(f"- 未匹配废止句：{len(unmatched_sents)} 条（去重后）")
+    out.append(f"- 批准清单：{counts['清单']} 条；已标 {counts['已标']}，已批准待落盘 {counts['已批准待落盘']}，"
+               f"已排除 {counts['已排除']}，新增候选 {counts['新增']}")
     out.append(f"- 被多部令废止的文件：{len(multi)} 个\n")
 
     out.append("## 置信度规则\n")
@@ -726,9 +789,20 @@ def write_report(path, docs, rows, clause_keys):
             md_cell(src_order_date or "", 60),
             md_cell(r["effective"] or "", 20),
             md_cell(r["sentence"]),
-            md_cell(("**高**" if r["conf"] == "高" else
+            md_cell(TAG_MARK.get(r["tag"], "") + ("**高**" if r["conf"] == "高" else
                      ("**低**" if r["conf"] == "低" else "—")) + "：" + (r["reason"] or ""), 240),
         ))
+    out.append("\n## 新增候选（不在批准清单里，需人工过目）\n")
+    if not fresh:
+        out.append("（无）\n")
+    else:
+        out.append("| 目标文件路径 | 目标标题 | 废止它的文件 | 废止生效日 | 置信度/原因 |")
+        out.append("| --- | --- | --- | --- | --- |")
+        for r in fresh:
+            out.append("| {} | {} | {} | {} | {} |".format(
+                md_cell(r["target_path"], 160), md_cell(r["target_title"], 120),
+                md_cell(r["source_path"], 160), md_cell(r["effective"] or "", 20),
+                md_cell(("**高**" if r["conf"] == "高" else "**低**") + "：" + (r["reason"] or ""), 240)))
 
     out.append("\n## 未匹配到库内文件的废止句\n")
     if not unmatched_sents:
@@ -780,16 +854,26 @@ def main():
     parser = argparse.ArgumentParser(
         description="只读抽取部门规章废止条款，生成拟标记清单（不修改数据）")
     parser.add_argument("--out", default=DEFAULT_OUT, help="输出路径（默认 repeal_candidates.md）")
+    parser.add_argument("--json", dest="json_path",
+                        help="把已匹配行导出为批准清单格式草稿（删去不成立的再存为 "
+                             "script/approved_repeals.json）")
     args = parser.parse_args()
 
-    out_path = os.path.abspath(args.out)
     md_root = os.path.abspath(md_tree.MD_ROOT)
-    if out_path == md_root or out_path.startswith(md_root + os.sep):
-        parser.error("--out 不能指向 markdown/ 内（本脚本只读数据树）")
+    out_path = os.path.abspath(args.out)
+    json_path = os.path.abspath(args.json_path) if args.json_path else None
+    for label, p in (("--out", out_path), ("--json", json_path)):
+        if p and (p == md_root or p.startswith(md_root + os.sep)):
+            parser.error(f"{label} 不能指向 markdown/ 内（本脚本只读数据树）")
 
     docs = load_docs()
     rows, clause_keys = build_rows(docs)
-    write_report(out_path, docs, rows, clause_keys)
+    approved, rejected = load_approved()
+    counts, fresh = tag_rows(rows, docs, approved, rejected)
+    counts["清单"] = len(approved)
+    write_report(out_path, docs, rows, clause_keys, counts, fresh)
+    if json_path:
+        write_json_draft(json_path, rows, docs)
 
     high = sum(1 for r in rows if r["conf"] == "高")
     low = sum(1 for r in rows if r["conf"] == "低")
@@ -803,7 +887,18 @@ def main():
     print(f"扫描 {len(docs)} 个文件，命中废止句 {len(clause_keys)} 条，目标 {len(rows)} 行")
     print(f"高置信度 {high}，低置信度 {low}，未匹配 {unmatched}；"
           f"未匹配废止句 {unmatched_sents} 条，被多部令废止 {multi} 个")
+    print(f"批准清单 {len(approved)} 条：已标 {counts['已标']}，已批准待落盘 {counts['已批准待落盘']}，"
+          f"已排除 {counts['已排除']}，新增候选 {counts['新增']}")
+    if counts["已批准待落盘"]:
+        print("  已批准待落盘的条目：运行 python3 script/apply_repeals.py --apply")
+    if fresh:
+        print("新增候选（不在批准清单里，需人工过目后再加入 script/approved_repeals.json）：")
+        for r in fresh:
+            print(f"  - [{r['conf']}] {os.path.basename(r['target_path'])} ← "
+                  f"{os.path.basename(r['source_path'])[:-3]}（{r['effective'] or '日期未知'}）")
     print("已写入", out_path)
+    if json_path:
+        print("已写入", json_path)
 
 
 if __name__ == "__main__":
