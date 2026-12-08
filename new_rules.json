@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-02",
+ "generated": "2026-12-09",
  "sources": {
   "ndrc": {
    "name": "国家发展改革委 发展改革委令",
@@ -10,8 +10,22 @@
    "url": "https://www.mofcom.gov.cn/zfxxgk/zc/gz/index.html"
   }
  },
- "total": 373,
+ "total": 375,
  "items": [
+  {
+   "id": "ndrc-t20261204_1409265",
+   "source": "ndrc",
+   "title_raw": "《电网公平开放监管办法》 2026年第52号令",
+   "url": "https://www.ndrc.gov.cn/xxgk/zcfb/fzggwl/202612/t20261204_1409265.html",
+   "date": ""
+  },
+  {
+   "id": "ndrc-t20261204_1409264",
+   "source": "ndrc",
+   "title_raw": "《能源行业行政处罚案件违法所得认定办法》 2026年第51号令",
+   "url": "https://www.ndrc.gov.cn/xxgk/zcfb/fzggwl/202612/t20261204_1409264.html",
+   "date": ""
+  },
   {
    "id": "ndrc-t20261023_1408364",
    "source": "ndrc",
