@@ -5,6 +5,7 @@
 详情页正文可能是 HTML，也可能是页面内嵌的 OFD/PDF/DOCX 附件；统一交给
 rule_text 提取为 Markdown 段落。
 """
+import datetime
 import html
 import json
 import os
@@ -296,11 +297,12 @@ def _select_attachments(attachments, source):
 
     NDRC 的 PDF/OFD 常是同一文件的两种格式，整组只取优先级最高的格式；
     MOFCOM 的“下载文字版/PDF版”同名文件只取一种，但不同文件（如两个
-    负面清单）都要保留。
+    负面清单）都要保留；MPS 的文字版 docx 与图片版 pdf 是同一规章的两种
+    格式且文件名不同，按格式优先级只取一份。
     """
     if not attachments:
         return []
-    if source == 'ndrc':
+    if source in ('ndrc', 'mps'):
         for kind in ('ofd', 'docx', 'doc', 'pdf'):
             selected = [a for a in attachments if a['kind'] == kind]
             if selected:
@@ -533,13 +535,182 @@ def _parse_attachment(att, referer, title):
     return text
 
 
+# ---------- MPS 公安部规章 ----------
+
+MPS_LIST = "https://app.mps.gov.cn/gdnps/zc/list.jsp"
+MPS_API = "https://app.mps.gov.cn/gdnps/zc/searchIndex.jsp"
+MPS_SUBJECT_DN = "/1/2257048/7387898/8244390/8244395"  # 信息公开 → 规章
+MPS_FILE_BASE = "https://app.mps.gov.cn/gdnps/files/c{}/"  # 正文附件（docx/pdf）
+MPS_PAGE_SIZE = 15
+
+
+def mps_api(params):
+    """调用公安部信息公开检索接口（JSONP，去回调后即普通 JSON）。"""
+    query = dict(params, zhengce="1", ownSubjectDn=MPS_SUBJECT_DN)
+    url = MPS_API + "?" + urllib.parse.urlencode(query, safe="/")
+    text = get_text(url)
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end < start:
+        raise RuntimeError(f"公安部接口返回非 JSON: {url}")
+    return json.loads(text[start:end + 1])
+
+
+def mps_list_items():
+    """抓取公安部“规章”栏目全部条目（栏目检索范围为现行有效规章）。"""
+    first = mps_api({"goPage": 1, "pageSize": MPS_PAGE_SIZE})
+    total_pages = int(first.get("totalPageNum") or 1)
+    rows = list(first.get("resultMap") or [])
+    for page in range(2, total_pages + 1):
+        data = mps_api({"goPage": page, "pageSize": MPS_PAGE_SIZE})
+        rows.extend(data.get("resultMap") or [])
+
+    items, seen = [], set()
+    for row in rows:
+        remote_id = str(row.get("id") or "").strip()
+        if not remote_id or remote_id in seen:
+            continue
+        seen.add(remote_id)
+        title = _collapse(row.get("mc") or row.get("title"))
+        if not title:
+            continue
+        items.append({
+            # 详情页均为 content.jsp?id=N，URL token 不唯一，故用 id 构造
+            "id": f"mps-{remote_id}",
+            "source": "mps",
+            "remote_id": remote_id,
+            "title_raw": title,
+            "url": f"https://app.mps.gov.cn/gdnps/zc/content.jsp?id={remote_id}",
+            "date": (row.get("zlrq") or "").replace("-", "/"),
+            "sub": _collapse(row.get("fbt")),
+            "meta": row,
+        })
+    return items
+
+
+def _mps_office(fbt, title):
+    """从题注“2026年8月7日公安部令第176号发布”取发文机关，联合规章保留全部机关。"""
+    source = fbt or title
+    m = re.search(r'([\u4e00-\u9fa5、]{2,}?)令\s*第', source)
+    if m:
+        office = re.sub(r'^.*?日', '', m.group(1)).strip('（(）) ')
+        if office:
+            return office
+    return "公安部"
+
+
+def _mps_strip_toc(blocks):
+    """去掉正文前置的目录块。
+
+    MPS 的 htmlContent 常把「目 录」连同章节标题列表一并带上，且长标题在
+    版式里会折行成独立文本块（如「第三节　犯罪嫌疑人逃匿、死亡案件违法 /
+    所得的没收程序」），因此不能按「连续章/节标题」判断目录边界。改为：
+    目录后首条条文之前最近的章/节标题即正文起点，折行残片自然被跳过。
+    """
+    for i, block in enumerate(blocks):
+        if re.sub(r'\s+', '', block) != '目录':
+            continue
+        art = next((k for k in range(i + 1, len(blocks)) if rule_text.ARTICLE.match(blocks[k])), None)
+        if art is None:
+            return blocks
+        start = art
+        j = art - 1
+        while j > i:
+            if rule_text.CHAPTER.match(blocks[j]) or rule_text.SECTION.match(blocks[j]):
+                start = j
+                break
+            j -= 1
+        return blocks[:i] + blocks[start:]
+    return blocks
+
+
+def _mps_effective_date(text, publish):
+    """MPS 题注/正文的施行日期。
+
+    在公共 effective_date 之外补充公安部文书常见的「自颁布之日起实施」
+    「本规定自公布之日起施行」等写法；「自发布之日起施行」仍返回发布日。
+    """
+    found = effective_date(text, publish)
+    if found:
+        return found
+    if re.search(r'自(?:发布|公布|颁布)之日起(?:施行|实施)', text or ''):
+        return publish
+    return ""
+
+
+def _today():
+    return datetime.date.today().isoformat()
+
+
+def _mps_status(record, effective):
+    """时效性：上游栏目标记为有效时，再按施行日期区分「尚未生效」。
+
+    「规章」栏目的检索范围为现行有效，但栏目会在施行日前就挂出新规章
+    （如 2026-06 公布、2027-01-01 施行的《公安机关人民警察证使用管理规定》），
+    这类条目的 yxx 已是「是」，直接用「有效」会早于实际生效日。
+    """
+    if (record.get("yxx") or "是") != "是":
+        return ""
+    if effective and effective > _today():
+        return "尚未生效"
+    return "有效"
+
+
+def parse_mps_detail(item):
+    """公安部规章详情：正文取自检索接口的 htmlContent，题注提供发布/施行日期。"""
+    remote_id = item["remote_id"]
+    detail = mps_api({"goPage": 1, "pageSize": 20, "id": remote_id})
+    record = (detail.get("resultMap") or [{}])[0]
+    title = _collapse(record.get("mc") or record.get("title")) or item["title_raw"]
+    fbt = _collapse(record.get("fbt") or item.get("sub"))
+
+    blocks = _mps_strip_toc(rule_text.html_to_blocks(record.get("htmlContent") or ""))
+    text = "\n".join(blocks)
+    publish = (dates_in(fbt) or [""])[0] or item_date(item)
+    effective = _mps_effective_date(fbt, publish)
+    if not effective:  # 题注未写施行日期的，回正文找“本规定自……起施行”
+        effective = _mps_effective_date(text, publish)
+
+    body = None
+    if len(text) >= 40:  # 废止/修改决定正文常不足百字，但已在 htmlContent 内
+        body = rule_text.body_blocks_markdown(blocks, title)
+        # 长篇规章的 htmlContent 直接从「第一章」开始，题注里的令号与修正沿革需补为
+        # 首段；短篇废止/修改决定的正文本身已带圆括号题注，不必重复。
+        if body and fbt and _collapse(fbt) not in _collapse(body):
+            body = fbt + "\n\n" + body
+
+    base = MPS_FILE_BASE.format(remote_id)
+    attachments = []
+    if record.get("wzb"):
+        attachments.append({"url": base + record["wzb"], "kind": "docx"})
+    if record.get("tpb"):
+        attachments.append({"url": base + record["tpb"], "kind": "pdf"})
+
+    return {
+        "title": title,
+        "office": _mps_office(fbt, title),
+        "publish": publish,
+        "effective_date": effective,
+        "status": _mps_status(record, effective),
+        "url": item["url"],
+        "notice_blocks": [fbt] if fbt else [],
+        "body": body,
+        "attachments": attachments,
+        "download_link_word": "",
+        "download_link_pdf": "",
+        "download_link_html": "",
+    }
+
+
 def fetch_rule(item):
     """抓取一条部门规章，返回可直接写入文档树的字段（含 content）。"""
-    page_html = get_text(item["url"])
-    if item["source"] == "ndrc":
-        spec = parse_ndrc_detail(page_html, item)
+    if item["source"] == "mps":
+        spec = parse_mps_detail(item)
     else:
-        spec = parse_mofcom_detail(page_html, item)
+        page_html = get_text(item["url"])
+        if item["source"] == "ndrc":
+            spec = parse_ndrc_detail(page_html, item)
+        else:
+            spec = parse_mofcom_detail(page_html, item)
 
     body = spec["body"]
     if not body:
