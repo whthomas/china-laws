@@ -5,6 +5,7 @@
 详情页正文可能是 HTML，也可能是页面内嵌的 OFD/PDF/DOCX 附件；统一交给
 rule_text 提取为 Markdown 段落。
 """
+import datetime
 import html
 import json
 import os
@@ -636,6 +637,24 @@ def _mps_effective_date(text, publish):
     return ""
 
 
+def _today():
+    return datetime.date.today().isoformat()
+
+
+def _mps_status(record, effective):
+    """时效性：上游栏目标记为有效时，再按施行日期区分「尚未生效」。
+
+    「规章」栏目的检索范围为现行有效，但栏目会在施行日前就挂出新规章
+    （如 2026-06 公布、2027-01-01 施行的《公安机关人民警察证使用管理规定》），
+    这类条目的 yxx 已是「是」，直接用「有效」会早于实际生效日。
+    """
+    if (record.get("yxx") or "是") != "是":
+        return ""
+    if effective and effective > _today():
+        return "尚未生效"
+    return "有效"
+
+
 def parse_mps_detail(item):
     """公安部规章详情：正文取自检索接口的 htmlContent，题注提供发布/施行日期。"""
     remote_id = item["remote_id"]
@@ -671,7 +690,7 @@ def parse_mps_detail(item):
         "office": _mps_office(fbt, title),
         "publish": publish,
         "effective_date": effective,
-        "status": "有效" if (record.get("yxx") or "是") == "是" else "",
+        "status": _mps_status(record, effective),
         "url": item["url"],
         "notice_blocks": [fbt] if fbt else [],
         "body": body,

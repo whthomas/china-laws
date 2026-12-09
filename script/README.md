@@ -100,7 +100,7 @@ python3 script/supervise_crawl.py
 
 - `type` 固定为 `部门规章`；
 - `publish` / `effective_date` 取自详情页公告或商务部规章副标题（“YYYY年M月D日公布……自……起施行”），不是列表页的网站发布时间；
-- `status`：商务部“规章”与公安部“规章”栏目检索范围均为现行有效，写 `有效`；发改委“发展改革委令”栏目不提供时效性，留空，不臆测“已废止/已修改”。被废止的规章由 `apply_repeals.py` 按批准清单写 `已废止`，并加 `repealed_by`（废止它的文件 id）+ `repealed_date`（废止生效日），这两个可选字段紧跟 `status`、仅在有值时出现（见下文「部门规章废止标记」）；
+- `status`：商务部“规章”与公安部“规章”栏目检索范围均为现行有效，写 `有效`；公安部条目若 `effective_date` 晚于当天则写 `尚未生效`（栏目会在施行日前就挂出新规章，如 2026-06 公布、2027-01-01 施行的《公安机关人民警察证使用管理规定》），`update_status.py` 每次按本地 `effective_date` 重算，施行日一到自动翻为 `有效`；发改委“发展改革委令”栏目不提供时效性，留空，不臆测“已废止/已修改”。被废止的规章由 `apply_repeals.py` 按批准清单写 `已废止`，并加 `repealed_by`（废止它的文件 id）+ `repealed_date`（废止生效日），这两个可选字段紧跟 `status`、仅在有值时出现（见下文「部门规章废止标记」）；
 - `url` 为详情页；`download_link_word` / `download_link_pdf` 填页面内可下载的 Word/PDF 附件；OFD 仅用于解析正文，不写入下载字段；
 - 正文优先详情页 HTML；只有附件时按 OFD > DOCX > DOC > PDF 选择可解析格式。公安部规章的正文取自检索接口的 `htmlContent`，题注（`fbt`，含令号与修正沿革）补为正文首段；`htmlContent` 前置的「目 录 + 章节标题列表」会被剔除（长标题折行产生的残片一并跳过）。OFD/PDF 用标准库解析，DOCX 用 `zipfile` + XML。扫描件/图片版没有文本层时记入 `script/rules_no_text.json`，默认跳过，不计 fail、不写半截文件（2026-12-02 快照 5 条，见下节）。
 
