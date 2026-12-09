@@ -1,6 +1,6 @@
 # 法律条款更新脚本使用说明
 
-本目录存放法律条款更新流水线的全部脚本，用于把[国家法律法规数据库](https://flk.npc.gov.cn)（flk.npc.gov.cn）以及国家发展改革委、商务部公开栏目中的部门规章同步到本地。
+本目录存放法律条款更新流水线的全部脚本，用于把[国家法律法规数据库](https://flk.npc.gov.cn)（flk.npc.gov.cn）以及国家发展改革委、商务部、公安部公开栏目中的部门规章同步到本地。
 
 ## 设计：markdown/ 文档树是唯一数据源
 
@@ -10,7 +10,7 @@
 - 时效性状态变化通过原地改写 frontmatter 的 `status` 行同步；
 - 断点续传以文件为单位：某条法规抓取成功 = 文档树中存在对应 md 文件，重跑自动跳过；
 - flk 的辅助状态文件是 `new_list.json`（约 12MB）：远端全量索引快照，用于判断"哪些是新增法规"和刷新时效性状态，不存正文。
-- 部门规章的辅助状态文件是 `new_rules.json`：发改委/商务部规章索引快照，用于判断新增和刷新 status，不存正文。
+- 部门规章的辅助状态文件是 `new_rules.json`：发改委/商务部/公安部规章索引快照，用于判断新增和刷新 status，不存正文。
 
 ### 公共模块 md_tree.py
 
@@ -18,12 +18,12 @@ frontmatter 解析/渲染、id ↔ bbbs 转换、文件命名与省份归属规�
 
 省份归属优先级：`zdjgCodeId` 省份码（权威）→ `MANUAL_PROV` 手工表 → 机关名/标题的省份前缀 → `CITY2PROV` 城市归属表（327 个市/自治州/盟，2026-09 上游对市级法规改打 `zdjgCodeId=9999` 后的主要兜底；仍无法归属时入 `地方性法规/未识别省份/`）。市/自治州级机关名（如"杭州市人民代表大会常务委员会"）经 `CITY2PROV` 解析，县级法规按 `MANUAL_PROV` 逐条维护。
 
-部门规章的 `id` 不使用 flk 的 bbbs：规则为 `<source>-<详情页 URL 文件名去扩展名>`（`source` 为 `ndrc` 或 `mofcom`），`scan_ids()` 会跳过 `type: 部门规章` 的文件，避免混入 flk 的 id 索引。
+部门规章的 `id` 不使用 flk 的 bbbs：规则为 `<source>-<详情页 URL 文件名去扩展名>`（`source` 为 `ndrc`、`mofcom` 或 `mps`；公安部详情页 URL 只有 `?id=N` 这一 token，故直接取 `mps-<N>`），`scan_ids()` 会跳过 `type: 部门规章` 的文件，避免混入 flk 的 id 索引。
 
 ## 前置条件
 
 - Python ≥ 3.8（仅依赖标准库，无需安装第三方包）
-- 可访问 `flk.npc.gov.cn`、`www.ndrc.gov.cn`、`www.mofcom.gov.cn` 的网络环境
+- 可访问 `flk.npc.gov.cn`、`www.ndrc.gov.cn`、`www.mofcom.gov.cn`、`app.mps.gov.cn` 的网络环境
 
 脚本通过自身所在位置定位仓库根目录（`script/` 的上一级），**在任意工作目录下执行均可**；下文命令以仓库根目录为执行目录示例。
 
@@ -33,7 +33,7 @@ frontmatter 解析/渲染、id ↔ bbbs 转换、文件命名与省份归属规�
 | --- | --- | --- | --- | --- |
 | ① | `fetch_new_list.py` | 远端列表 API | `new_list.json` | 数分钟 |
 | ② | `fetch_new_laws.py` | `new_list.json` + `markdown/` | 新法规 md 文件直接写入 `markdown/` | 视新增量而定，大批量可达数小时 |
-| ①' | `fetch_new_rules_list.py` | 发改委/商务部列表页 | `new_rules.json` | 约 20–30 秒 |
+| ①' | `fetch_new_rules_list.py` | 发改委/商务部/公安部列表页 | `new_rules.json` | 约 30–40 秒 |
 | ②' | `fetch_new_rules.py` | `new_rules.json` + `markdown/部门规章/` + `rules_no_text.json` | 新规章 md 文件 | 视新增量而定；逐条限速 1.5s |
 | ③' | `find_repeals.py`（只读） | `markdown/部门规章/` + `approved_repeals.json` | `repeal_candidates.md` 拟标记清单（不入库） | 约 1 秒 |
 | ④' | `apply_repeals.py --apply`（③' 清单人工过目后） | `approved_repeals.json` + `markdown/部门规章/` | 被废止文件的 status / repealed_by / repealed_date | 约 1 秒 |
@@ -70,18 +70,19 @@ python3 script/verify_all.py                  # ④ 全库校验
 python3 script/supervise_crawl.py
 ```
 
-## 部门规章数据源（发改委 / 商务部）
+## 部门规章数据源（发改委 / 商务部 / 公安部）
 
-部门规章不在 flk 收录范围内，由两个官方栏目补充：
+部门规章不在 flk 收录范围内，由三个官方栏目补充：
 
 | source | 栏目 | 入口 | 抓取范围 |
 | --- | --- | --- | --- |
 | `ndrc` | 国家发展改革委 → 政务公开 → 政策 → 发展改革委令 | <https://www.ndrc.gov.cn/xxgk/zcfb/fzggwl/> | 栏目全部分页（2026-12-02 快照 221 条委令，另有 6 条新闻稿不纳入；含 2017 年第 11 号令、2026 年第 49 号令） |
 | `mofcom` | 商务部 → 政府信息公开 → 规章 | <https://www.mofcom.gov.cn/zfxxgk/zc/gz/index.html> | 规章库全部条目（快照 152 条，栏目检索范围为现行有效） |
+| `mps` | 公安部 → 信息公开 → 规章 | <https://app.mps.gov.cn/gdnps/zc/list.jsp> | 规章栏目全部条目（2026-12-09 快照 62 条，栏目检索范围为现行有效；含《公安机关办理刑事案件程序规定》《公安机关办理行政案件程序规定》等） |
 
-- `fetch_new_rules_list.py`：抓取两站列表，写入 `new_rules.json`（`{generated, sources, total, items}`；每项含 `id/source/title_raw/url/date[/sub]`）。
-- `fetch_new_rules.py`：按 `id` 断点续传，逐条抓详情并写入 `markdown/部门规章/`。`--dry-run` 预览；`--source ndrc|mofcom` 只跑单站；`--limit N` 限制条数；`--retry-no-text` 忽略无文本层跳过表重试。已存在的 `id` 自动跳过；不同源标题（统一全/半角括号与空白）和发布年份相同的视为同一条，先入库者优先；无文本层条目记入 `script/rules_no_text.json` 并默认跳过。
-- 两站请求间隔均 ≥1.5s，带普通浏览器 UA，失败重试 3 次；不绕过验证码/登录，不使用镜像站。
+- `fetch_new_rules_list.py`：抓取三站列表，写入 `new_rules.json`（`{generated, sources, total, items}`；每项含 `id/source/title_raw/url/date[/sub]`）。
+- `fetch_new_rules.py`：按 `id` 断点续传，逐条抓详情并写入 `markdown/部门规章/`。`--dry-run` 预览；`--source ndrc|mofcom|mps` 只跑单站；`--limit N` 限制条数；`--retry-no-text` 忽略无文本层跳过表重试。已存在的 `id` 自动跳过；不同源标题（统一全/半角括号与空白）和发布年份相同的视为同一条，先入库者优先；无文本层条目记入 `script/rules_no_text.json` 并默认跳过。
+- 三站请求间隔均 ≥1.5s，带普通浏览器 UA，失败重试 3 次；不绕过验证码/登录，不使用镜像站。
 
 ### id 规则
 
@@ -89,6 +90,7 @@ python3 script/supervise_crawl.py
 
 - 发改委 2026 年第 49 号令：`ndrc-t20261022_1408298`
 - 商务部 2014 年第 3 号令：`mofcom-art_d59944d4f06047b1879eedb3c94c6578`
+- 公安部令第 176 号：`mps-10576548`
 
 来源前缀 + URL token 稳定、可回溯，且不会与 flk 的 `urlencode(base64(bbbs))` 冲突。
 
@@ -98,9 +100,9 @@ python3 script/supervise_crawl.py
 
 - `type` 固定为 `部门规章`；
 - `publish` / `effective_date` 取自详情页公告或商务部规章副标题（“YYYY年M月D日公布……自……起施行”），不是列表页的网站发布时间；
-- `status`：商务部“规章”栏目检索范围为现行有效，写 `有效`；发改委“发展改革委令”栏目不提供时效性，留空，不臆测“已废止/已修改”。被废止的规章由 `apply_repeals.py` 按批准清单写 `已废止`，并加 `repealed_by`（废止它的文件 id）+ `repealed_date`（废止生效日），这两个可选字段紧跟 `status`、仅在有值时出现（见下文「部门规章废止标记」）；
+- `status`：商务部“规章”与公安部“规章”栏目检索范围均为现行有效，写 `有效`；发改委“发展改革委令”栏目不提供时效性，留空，不臆测“已废止/已修改”。被废止的规章由 `apply_repeals.py` 按批准清单写 `已废止`，并加 `repealed_by`（废止它的文件 id）+ `repealed_date`（废止生效日），这两个可选字段紧跟 `status`、仅在有值时出现（见下文「部门规章废止标记」）；
 - `url` 为详情页；`download_link_word` / `download_link_pdf` 填页面内可下载的 Word/PDF 附件；OFD 仅用于解析正文，不写入下载字段；
-- 正文优先详情页 HTML；只有附件时按 OFD > DOCX > DOC > PDF 选择可解析格式。OFD/PDF 用标准库解析，DOCX 用 `zipfile` + XML。扫描件/图片版没有文本层时记入 `script/rules_no_text.json`，默认跳过，不计 fail、不写半截文件（2026-12-02 快照 5 条，见下节）。
+- 正文优先详情页 HTML；只有附件时按 OFD > DOCX > DOC > PDF 选择可解析格式。公安部规章的正文取自检索接口的 `htmlContent`，题注（`fbt`，含令号与修正沿革）补为正文首段；`htmlContent` 前置的「目 录 + 章节标题列表」会被剔除（长标题折行产生的残片一并跳过）。OFD/PDF 用标准库解析，DOCX 用 `zipfile` + XML。扫描件/图片版没有文本层时记入 `script/rules_no_text.json`，默认跳过，不计 fail、不写半截文件（2026-12-02 快照 5 条，见下节）。
 
 ### 已知限制：无文本层跳过表
 

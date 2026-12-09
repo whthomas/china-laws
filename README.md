@@ -1,6 +1,6 @@
 # 中国法律法规语料库
 
-从[国家法律法规数据库](https://flk.npc.gov.cn)（flk.npc.gov.cn）同步的全量中国法律法规文本，覆盖宪法、法律、行政法规、司法解释、地方性法规等的正文与元数据；另从国家发展改革委“发展改革委令”和商务部“规章”栏目同步部门规章。
+从[国家法律法规数据库](https://flk.npc.gov.cn)（flk.npc.gov.cn）同步的全量中国法律法规文本，覆盖宪法、法律、行政法规、司法解释、地方性法规等的正文与元数据；另从国家发展改革委“发展改革委令”、商务部“规章”、公安部“规章”栏目同步部门规章。
 
 数据以按类型/省份组织的 Markdown 文档树维护，**每个法规一个文件**：元数据完整保留在文件头的 YAML frontmatter 中，正文在一级标题下原样写入，既适合直接阅读，也方便脚本批量处理。
 
@@ -15,10 +15,10 @@ python3 script/update_status.py     # ③ 刷新存量法规的时效性状态
 python3 script/verify_all.py        # ④ 校验文档树（可选）
 ```
 
-部门规章（发改委 / 商务部）单独同步：
+部门规章（发改委 / 商务部 / 公安部）单独同步：
 
 ```bash
-python3 script/fetch_new_rules_list.py   # 抓取两站规章索引 → new_rules.json
+python3 script/fetch_new_rules_list.py   # 抓取三站规章索引 → new_rules.json
 python3 script/fetch_new_rules.py        # 抓取新增规章正文 → markdown/部门规章/（支持断点续传）
 python3 script/find_repeals.py           # 只读抽取废止条款 → repeal_candidates.md（不改数据）
 python3 script/apply_repeals.py --apply  # 按批准清单 script/approved_repeals.json 标「已废止」
@@ -40,7 +40,7 @@ china-laws/
 │   ├── 宪法/
 │   ├── 法律/
 │   ├── 行政法规/
-│   ├── 部门规章/          # 发改委委令、商务部规章
+│   ├── 部门规章/          # 发改委委令、商务部规章、公安部规章
 │   ├── 司法解释/
 │   ├── 地方性法规/         # 按省份拆分子目录
 │   │   ├── 北京市/
@@ -48,13 +48,13 @@ china-laws/
 │   │   └── ...
 │   └── ...
 ├── new_list.json          # flk 远端全量索引快照（判断新增、刷新状态的依据）
-├── new_rules.json         # 部门规章索引快照（发改委/商务部）
+├── new_rules.json         # 部门规章索引快照（发改委/商务部/公安部）
 ├── README.md
 └── script/                # 更新流水线脚本（详细使用说明见 script/README.md）
     ├── md_tree.py          # 公共模块：frontmatter 解析/渲染、id 索引、命名与省份规则
     ├── fetch_new_list.py   # ① 抓取 flk 全量法规列表
     ├── fetch_new_laws.py   # ② 下载新增法规正文，直接写 md 文件
-    ├── fetch_new_rules_list.py  # ①' 抓取发改委/商务部部门规章索引
+    ├── fetch_new_rules_list.py  # ①' 抓取发改委/商务部/公安部部门规章索引
     ├── fetch_new_rules.py       # ②' 下载新增部门规章正文
     ├── find_repeals.py          # 只读抽取部门规章废止条款，生成拟标记清单
     ├── apply_repeals.py        # 按批准清单把被废止的部门规章标为已废止
@@ -75,7 +75,7 @@ china-laws/
 
 | 字段 | 说明 |
 | --- | --- |
-| `id` | flk 条目：`urlencode(base64(bbbs 的 ASCII 十六进制串))`，bbbs 为国家法律法规数据库主键；部门规章条目：`<source>-<详情页 URL token>`（见 [script/README.md](script/README.md)） |
+| `id` | flk 条目：`urlencode(base64(bbbs 的 ASCII 十六进制串))`，bbbs 为国家法律法规数据库主键；部门规章条目：`<source>-<详情页 URL token>`（公安部规章的详情页 URL 只有 `?id=N`，故用 `mps-<N>`，见 [script/README.md](script/README.md)） |
 | `title` | 法规标题（同时用作文件名） |
 | `office` | 发布机关 |
 | `publish` / `effective_date` | 发布 / 施行日期 |
@@ -111,7 +111,7 @@ download_link_pdf: "..."
 
 ## 数据概况
 
-flk 文档树截至 2026-11-25 共 31,871 条；部门规章 364 条（2026-12-02，发改委委令 214 + 商务部规章 150）。按类型分布：
+flk 文档树截至 2026-11-25 共 31,871 条；部门规章 428 条（2026-12-09，发改委委令 216 + 商务部规章 150 + 公安部规章 62）。按类型分布：
 
 | 类型 | 条数 |
 | --- | --- |
@@ -122,7 +122,7 @@ flk 文档树截至 2026-11-25 共 31,871 条；部门规章 364 条（2026-12-0
 | 法律 | 497 |
 | 有关法律问题和重大问题的决定 | 188 |
 | 法规性决定 | 166 |
-| 部门规章（发改委 214 + 商务部 150） | 364 |
+| 部门规章（发改委 216 + 商务部 150 + 公安部 62） | 428 |
 | 法律解释 | 27 |
 | 宪法 | 7 |
 | 监察法规 | 3 |
@@ -146,7 +146,7 @@ flk 文档树截至 2026-11-25 共 31,871 条；部门规章 364 条（2026-12-0
 
 ## 说明
 
-- 数据来源为国家法律法规数据库、国家发展改革委、商务部公开页面，仅供学习研究使用，请勿用于商业用途；正式引用以官方发布为准。
+- 数据来源为国家法律法规数据库、国家发展改革委、商务部、公安部公开页面，仅供学习研究使用，请勿用于商业用途；正式引用以官方发布为准。
 
 ## 许可
 
