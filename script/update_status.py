@@ -5,8 +5,11 @@
 - 部门规章条目：用 new_rules.json 的 status 刷新（商务部规章栏目为现行有效，
   发改委委令栏目不提供时效性，status 留空）；带 repealed_by 的文件已按批准清单
   （script/approved_repeals.json）标为已废止，status 以 repealed_by 为准，不再随索引刷新。
+  公安部规章（source=mps）的索引项不带 status，改按本地 effective_date 重算
+  「尚未生效 / 有效」，使施行日一到能自动翻转。
 原地更新 markdown 文件：除 status 行外与原文件逐字节一致。
 """
+import datetime
 import json
 import os
 import sys
@@ -19,6 +22,14 @@ def load_rules():
         return {}
     data = json.load(open(md_tree.NEW_RULES, encoding="utf-8"))
     return {item["id"]: item for item in data.get("items") or [] if item.get("id")}
+
+
+def mps_status(effective_date):
+    """公安部规章：栏目只收现行有效规章，但施行日之前应为「尚未生效」。"""
+    eff = (effective_date or "")[:10]
+    if eff and eff > datetime.date.today().isoformat():
+        return "尚未生效"
+    return "有效"
 
 
 def main():
@@ -50,6 +61,8 @@ def main():
                     rule_unlisted += 1
                     continue
                 new_status = item.get("status")
+                if not new_status and item.get("source") == "mps":
+                    new_status = mps_status(fm.get("effective_date"))
                 if new_status and new_status != fm.get("status"):
                     changes.append((path, fm.get("status"), new_status))
                     fm["status"] = new_status

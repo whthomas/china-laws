@@ -34,7 +34,7 @@ OPTIONAL_META_FIELDS = ("repealed_by", "repealed_date")
 
 STATUS_MAP = {1: "已废止", -1: "已废止", 2: "已修改", 3: "有效", 4: "尚未生效", None: ""}
 RULE_TYPE = "部门规章"
-RULE_ID_RE = re.compile(r"^(?:ndrc|mofcom)-[A-Za-z0-9_]+$")
+RULE_ID_RE = re.compile(r"^(?:ndrc|mofcom|mps)-[A-Za-z0-9_]+$")
 
 TYPE_MAP = {
     "地方法规": "地方性法规",

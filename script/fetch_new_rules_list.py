@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""抓取部门规章索引（发改委“发展改革委令” + 商务部“规章”），保存为 new_rules.json。"""
+"""抓取部门规章索引（发改委“发展改革委令”+ 商务部“规章”+ 公安部“规章”），保存为 new_rules.json。"""
 import datetime
 import json
 import os
@@ -32,12 +32,15 @@ def main():
     print(f"发改委发展改革委令: {len(ndrc)} 条")
     mofcom = rule_source.mofcom_list_items()
     print(f"商务部规章: {len(mofcom)} 条")
-    items = ndrc + mofcom
+    mps = rule_source.mps_list_items()
+    print(f"公安部规章: {len(mps)} 条")
+    items = ndrc + mofcom + mps
     write_json(OUT, {
         "generated": datetime.date.today().isoformat(),
         "sources": {
             "ndrc": {"name": "国家发展改革委 发展改革委令", "url": rule_source.NDRC_LIST},
             "mofcom": {"name": "商务部 规章", "url": "https://www.mofcom.gov.cn/zfxxgk/zc/gz/index.html"},
+            "mps": {"name": "公安部 规章", "url": rule_source.MPS_LIST},
         },
         "total": len(items),
         "items": items,
