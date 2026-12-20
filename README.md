@@ -34,7 +34,7 @@ A daily-synced open dataset of China's laws and regulations, synced from the NPC
 1. **来源覆盖更广**：国家法律法规数据库（flk.npc.gov.cn）同步范围全量，另补充发改委委令、商务部规章、公安部规章——多数同类 GitHub 库只有 flk 来源。
 2. **每法规一个 Markdown + YAML frontmatter**：`id` / `title` / `office` / `publish` / `effective_date` / `type` / `status` / `url` / 官方下载链接，无数据库、无运行时，`grep` / `find` 即可检索。
 3. **时效性维护**：每日自动同步并刷新 `status`；已废止文件保留并标记，部门规章另有 `repealed_by` / `repealed_date`。
-4. **Agent-ready**：配套 [SKILL.md](SKILL.md)，9 类只读查询配方可直接执行；也适合 RAG 语料、LLM 微调（如 chinese law sft dataset）场景。
+4. **Agent-ready**：配套 [SKILL.md](SKILL.md)，9 类只读查询配方可直接执行；也适合作为 RAG 语料或 LLM 微调（SFT）的原始语料。
 5. **零依赖流水线**：同步脚本只用 Python 标准库（≥ 3.8）；脚本与文档 MIT 开源。
 
 ## 快速开始
@@ -277,7 +277,7 @@ PY
 | `已废止` | 失效，文件保留但不可作为现行依据 |
 | `尚未生效` | 已发布、施行日在未来 |
 
-`status` 为空或 `"7"`（未映射状态码）视为未知，不能当作有效；必要时用 frontmatter 的 `url` 查官方页面。效力位阶（宪法 > 法律 > 行政法规 > 地方性法规 / 规章 等）请以库内《中华人民共和国立法法》原文为准，本 README 不另行转述。
+`status` 为空或 `"7"`（未映射状态码）视为未知，不能当作有效；必要时用 frontmatter 的 `url` 查官方页面。效力位阶（宪法 > 法律 > 行政法规 > 地方性法规 / 规章 等）请以库内[《中华人民共和国立法法》](markdown/法律/中华人民共和国立法法.md)原文为准，本 README 不另行转述。
 
 ## 相关项目与资源
 
@@ -322,12 +322,15 @@ PY
 **可以商用吗？**
 法规文本数据来自官方公开页面，仅供学习研究使用，请勿用于商业用途；仓库的脚本与文档以 MIT 开源。正式引用以官方发布为准。
 
+**中国现行有效法律有多少部？**
+据[中国人大网《现行有效法律目录（306件）》](http://www.npc.gov.cn/npc/c2597/c5854/c5855/202611/P020261116508927780567.pdf)（2026-11-16 发布），截至 2026-11-06（十四届全国人大常委会第二十五次会议闭幕）现行有效法律 306 件。本库 `markdown/法律` 下 `status: "有效"` 的文件截至 2026-12-20 为 316 个：这里是数据文件数，统计口径与官方「件」不同（含修正案、修改决定等单独文件），数字仅供参考。
+
 **Agent 怎么引用？**
 引用时附上 `markdown/...` 文件路径、条文原文与 frontmatter 的 `url`（官方详情页）；判断现行有效以 `status: "有效"` 为准。完整规范见 [SKILL.md](SKILL.md)。
 
 ## English
 
-**What it is.** An open dataset of China's laws and regulations (chinese law dataset / china law database), synced daily from the National Database of Laws and Regulations — the NPC's official database at flk.npc.gov.cn — plus ministerial rules from NDRC, MOFCOM and MPS. One Markdown file per law, with structured YAML frontmatter: no database, no runtime; grep is the query engine.
+**What it is.** An open Chinese law dataset and an offline mirror of China's official law database: synced daily from the National Database of Laws and Regulations — the NPC's official database at flk.npc.gov.cn — plus ministerial rules from NDRC, MOFCOM and MPS. One Markdown file per law, with structured YAML frontmatter: no database, no runtime; grep is the query engine.
 
 **Coverage.** 32,600+ documents as of 2026-12-20: Constitution, statutes (法律), administrative regulations, supervisory regulations, judicial interpretations, local regulations across 31 provincial-level regions, plus ministerial rules; status distribution and per-type counts in [数据一览](#数据一览).
 
