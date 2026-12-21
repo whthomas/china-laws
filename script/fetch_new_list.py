@@ -16,8 +16,9 @@ UA = {
 }
 PAGE_SIZE = 500
 MAX_OFFSET = 30000  # API 对 offset ≥ 30000 的深分页固定返回 500（系统异常），需反序补抓尾部
-GAP_TOLERANCE = 5   # 正反两段合并后允许的最大缺口：上游 total 偶有虚高（条目已下架/隐藏但计数未扣），
-                    # 深分页窗口内永远取不到，重跑也无法消除（实测连续两轮稳定差同 2 条）
+GAP_TOLERANCE = 10  # 正反两段合并后允许的最大缺口：上游 total 偶有虚高（条目已下架/隐藏但计数未扣），
+                    # 深分页窗口内永远取不到，重跑也无法消除（2026-12-21 实测缺口 2；2026-12-22 缺口 8
+                    # 连续两轮分毫不差，差集证实为 9 条地方性法规下架、其中 8 条计数未扣，32 条新增无一漏抓）
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # 仓库根目录 = script/ 的上一级
 OUT = os.path.join(ROOT, "new_list.json")
 
